@@ -12,9 +12,11 @@ interface TrackCardProps {
   item: MusicItem
   context?: MusicItem[]
   size?: 'md' | 'lg'
+  /** Optional small chip pinned to the artwork's top-left (e.g. Loved deltas). */
+  badge?: React.ReactNode
 }
 
-export const TrackCard = memo(function TrackCard({ item, context, size = 'md' }: TrackCardProps) {
+export const TrackCard = memo(function TrackCard({ item, context, size = 'md', badge }: TrackCardProps) {
   const playItem = usePlayer((s) => s.playItem)
   const currentId = usePlayer((s) => s.queue[s.index]?.id ?? null)
   const isCurrent = currentId === item.id
@@ -28,6 +30,11 @@ export const TrackCard = memo(function TrackCard({ item, context, size = 'md' }:
     >
       <div className="relative rounded-2xl transition-[transform,box-shadow] duration-200 ease-out group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-primary/10">
         <TrackImage item={item} className={cn('aspect-square w-full', w && 'w-full')} rounded="rounded-xl" />
+        {badge && (
+          <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-background/85 px-2 py-0.5 text-[10px] font-bold tabular-nums shadow-sm">
+            {badge}
+          </span>
+        )}
         <div className="absolute bottom-2 right-2 rounded-full bg-primary text-primary-foreground p-2.5 shadow-lg opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all">
           <Play className="h-4 w-4 fill-current" />
         </div>
@@ -69,11 +76,14 @@ export function TrackCardRow({
   items,
   onPlayAll,
   loading,
+  badge,
 }: {
   title: string
   items: MusicItem[]
   onPlayAll?: () => void
   loading?: boolean
+  /** Optional badge factory — receives the item and its index. */
+  badge?: (item: MusicItem, index: number) => React.ReactNode
 }) {
   if (loading) {
     return (
@@ -107,7 +117,7 @@ export function TrackCardRow({
       </div>
       <div className="flex gap-4 overflow-x-auto pb-2 dhun-scroll -mx-1 px-1">
         {items.map((item, i) => (
-          <TrackCard key={`${item.id}-${i}`} item={item} context={items} />
+          <TrackCard key={`${item.id}-${i}`} item={item} context={items} badge={badge?.(item, i)} />
         ))}
       </div>
     </section>

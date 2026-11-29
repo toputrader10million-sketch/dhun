@@ -19,6 +19,8 @@ import {
   Trash2,
   Download,
   HardDrive,
+  Users,
+  Waves,
 } from 'lucide-react'
 import { TrackRow, TrackImage } from '@/components/track-row'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -53,6 +55,8 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/empty-state'
+import { WaveSubmitDialog } from '@/components/wave-submit-dialog'
+import { CollabInviteDialog } from '@/components/collab-dialogs'
 import type { MusicItem, PlaylistDetail } from '@/lib/types'
 import { useLibrary } from '@/store/library'
 import { usePlayer } from '@/store/player'
@@ -332,6 +336,8 @@ export function LibraryView() {
   const refreshPlaylists = useLibrary((s) => s.refreshPlaylists)
   const [exportMenu, setExportMenu] = useState(false)
   const [shareLinkOpen, setShareLinkOpen] = useState(false)
+  const [waveSubmitOpen, setWaveSubmitOpen] = useState(false)
+  const [collabInviteOpen, setCollabInviteOpen] = useState(false)
 
   useEffect(() => {
     loadAll()
@@ -462,6 +468,23 @@ export function LibraryView() {
               >
                 <Link2 className="mr-2 h-4 w-4" /> {t('Public link…')}
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => {
+                  setWaveSubmitOpen(true)
+                  setExportMenu(false)
+                }}
+              >
+                <Waves className="mr-2 h-4 w-4" /> {t('Submit to Waves…')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  setCollabInviteOpen(true)
+                  setExportMenu(false)
+                }}
+              >
+                <Users className="mr-2 h-4 w-4" /> {t('Invite collaborators…')}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           {/* Day 34 — public read-only share link */}
@@ -473,6 +496,33 @@ export function LibraryView() {
               onOpenChange={setShareLinkOpen}
             />
           )}
+          {/* Q3.11 — submit this playlist to Waves */}
+          <WaveSubmitDialog
+            open={waveSubmitOpen}
+            onOpenChange={setWaveSubmitOpen}
+            playlist={
+              openPlaylist
+                ? {
+                    name: openPlaylist.name,
+                    items: openPlaylist.items.map((it) => ({
+                      trackId: it.trackId,
+                      title: it.title,
+                      artist: it.artist,
+                      artwork: it.artwork,
+                      duration: it.duration,
+                      source: it.source,
+                    })),
+                  }
+                : null
+            }
+          />
+          {/* Q3.13 — invite collaborators to this playlist */}
+          <CollabInviteDialog
+            playlistId={openPlaylist.id}
+            playlistName={openPlaylist.name}
+            open={collabInviteOpen}
+            onOpenChange={setCollabInviteOpen}
+          />
         </div>
         {openPlaylist.items.length === 0 ? (
           <EmptyState

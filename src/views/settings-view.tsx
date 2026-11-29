@@ -16,10 +16,12 @@ import {
   Moon,
   Palette,
   Plus,
+  Radio,
   RadioTower,
   Sparkles,
   Sun,
   Trash2,
+  Users,
   Waves,
   Zap,
   CloudUpload,
@@ -68,6 +70,7 @@ import { useLibrary } from '@/store/library'
 import { useUi } from '@/store/ui'
 import { useSmartDownloads, getNetworkSnapshot, subscribeNetwork, getNetworkServerSnapshot } from '@/lib/smart-downloads'
 import { useDataSaver } from '@/lib/data-saver'
+import { useRoom } from '@/store/room'
 import { triggerInstall } from '@/components/pwa/register-sw'
 import { useCast } from '@/lib/cast'
 import { HandoffDialog } from '@/components/player/handoff-dialog'
@@ -582,6 +585,59 @@ function ProPanel() {
         </div>
       </div>
     </section>
+  )
+}
+
+/** Q3.10 — live status + entry points for shared listening rooms. */
+function ListenTogetherCard() {
+  const t = useT()
+  const room = useRoom()
+  const openListen = useUi((s) => s.openListen)
+  const active = room.status === 'active' && room.code
+
+  return (
+    <div className="space-y-3">
+      {active ? (
+        <div className="rounded-xl bg-accent/40 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-sm font-medium">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+                </span>
+                <span className="truncate">{room.name}</span>
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {room.role === 'host' ? t('You are the host') : t('Host') + ': ' + room.hostLabel}
+                {' · '}
+                {room.listeners} {t('listening')}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" className="rounded-full" onClick={openListen}>
+                {t('Open room')}
+              </Button>
+              <Button size="sm" variant="secondary" className="rounded-full" onClick={() => room.leaveRoom()}>
+                {t('Leave room')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" className="rounded-full gap-1.5" onClick={openListen}>
+            <Radio className="h-3.5 w-3.5" /> {t('Create a room')}
+          </Button>
+          <Button size="sm" variant="outline" className="rounded-full gap-1.5" onClick={openListen}>
+            <Users className="h-3.5 w-3.5" /> {t('Join with code')}
+          </Button>
+        </div>
+      )}
+      <p className="text-[11px] text-muted-foreground">
+        {t('Rooms sync every ~3 seconds — great for hanging out, not for DJ precision. If you pause, you stay paused until the host switches tracks. No accounts: only device labels are visible.')}
+      </p>
+    </div>
   )
 }
 
@@ -1362,6 +1418,17 @@ export function SettingsView() {
             {t('Could not reach the sync service — library stays on this device until it recovers.')}
           </div>
         )}
+      </section>
+
+      {/* Q3.10 — shared listening rooms */}
+      <section aria-label="Listen together" className="mb-6 rounded-2xl border p-4 sm:p-5">
+        <h2 className="mb-1 flex items-center gap-2 font-semibold">
+          <Radio className="h-4 w-4 text-primary" /> {t('Listen together')}
+        </h2>
+        <p className="mb-4 text-xs text-muted-foreground">
+          {t('Turn your queue into a shared room — friends who join hear the same songs in their own app, synced every few seconds.')}
+        </p>
+        <ListenTogetherCard />
       </section>
 
       {/* Offline downloads */}

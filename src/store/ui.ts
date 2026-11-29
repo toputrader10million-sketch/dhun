@@ -20,6 +20,12 @@ interface UiState {
   artistName: string | null
   /** Day 34: public share-link viewer — the token being viewed (null = none) */
   shareToken: string | null
+  /** Q3.10: listening-room dialog open flag */
+  listenOpen: boolean
+  /** Q3.10: a room invite deep-link code waiting to be confirmed (/?room=…) */
+  roomInvite: string | null
+  /** Q3.13: a collab merge-code waiting to be opened (/?collab=…) */
+  collabToken: string | null
   setView: (v: ViewId) => void
   openNowPlaying: () => void
   closeNowPlaying: () => void
@@ -37,6 +43,15 @@ interface UiState {
   openShared: (token: string) => void
   /** Leave the shared viewer (strip the ?p= param from the URL too) */
   closeShared: () => void
+  /** Q3.10: open/close the listening-room dialog */
+  openListen: () => void
+  closeListen: () => void
+  /** Q3.10: surface a room invite code (deep link) and open the dialog */
+  openRoomInvite: (code: string) => void
+  clearRoomInvite: () => void
+  /** Q3.13: open the collab contributor dialog for a merge code */
+  openCollab: (token: string) => void
+  closeCollab: () => void
 }
 
 export const useUi = create<UiState>((set, get) => ({
@@ -47,6 +62,9 @@ export const useUi = create<UiState>((set, get) => ({
   artistName: null,
   shareToken: null,
   returnView: null,
+  listenOpen: false,
+  roomInvite: null,
+  collabToken: null,
   setView: (view) => set((s) => ({ view, returnView: view === 'artist' ? s.returnView : null })),
   openNowPlaying: () => set({ nowPlayingOpen: true }),
   closeNowPlaying: () => set({ nowPlayingOpen: false }),
@@ -71,5 +89,23 @@ export const useUi = create<UiState>((set, get) => ({
       /* noop */
     }
     set({ shareToken: null, view: get().returnView ?? 'home' })
+  },
+  openListen: () => set({ listenOpen: true, roomInvite: null }),
+  closeListen: () => set({ listenOpen: false, roomInvite: null }),
+  openRoomInvite: (code) => set({ listenOpen: true, roomInvite: code }),
+  clearRoomInvite: () => set({ roomInvite: null }),
+  openCollab: (token) => set({ collabToken: token, view: 'library' }),
+  closeCollab: () => {
+    // Strip the deep-link param so a reload doesn't reopen the dialog
+    try {
+      const url = new URL(window.location.href)
+      if (url.searchParams.has('collab')) {
+        url.searchParams.delete('collab')
+        window.history.replaceState(null, '', url.pathname + url.search)
+      }
+    } catch {
+      /* noop */
+    }
+    set({ collabToken: null })
   },
 }))

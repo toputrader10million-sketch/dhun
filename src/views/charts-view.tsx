@@ -1,9 +1,10 @@
 'use client'
 /* Dhun — Charts (Day 14): region-curated YouTube charts + Audius trending,
  * with genre tabs. Fully responsive: card rows scroll horizontally on mobile,
- * grid sections on desktop. */
+ * grid sections on desktop. Q3.12: the Loved tab gains region filtering and
+ * weekly trend badges ("up 3" / "new" — anonymous aggregate deltas). */
 import { useCallback, useEffect, useState } from 'react'
-import { BarChart3, AudioWaveform, RefreshCw, Globe, Heart, Flame } from 'lucide-react'
+import { BarChart3, AudioWaveform, RefreshCw, Globe, Heart, Flame, TrendingUp, Sparkles, Minus, TrendingDown } from 'lucide-react'
 import { TrackCardRow } from '@/components/track-card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,9 @@ interface LovedTrack {
   artist: string
   artwork: string | null
   likes: number
+  /** Q3.12 — last 7 days vs the prior 23 (anonymous aggregates). */
+  delta: number
+  trend: 'up' | 'down' | 'same' | 'new'
 }
 
 const GENRES = [
@@ -67,6 +71,8 @@ export function ChartsView() {
   const [sections, setSections] = useState<ChartSection[]>([])
   const [loved, setLoved] = useState<LovedTrack[] | null>(null)
   const [lovedUnavailable, setLovedUnavailable] = useState(false)
+  // Q3.12 — Loved chart region: null = global (all regions).
+  const [lovedRegion, setLovedRegion] = useState<string>('GLOBAL')
   const [loading, setLoading] = useState(true)
   const playItem = usePlayer((s) => s.playItem)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -76,11 +82,12 @@ export function ChartsView() {
   useEffect(() => {
     let alive = true
     if (mode === 'loved') {
-      // Day 37 — community loves (anonymous aggregate)
+      // Day 37 + Q3.12 — community loves with region filter + weekly deltas
       void Promise.resolve().then(() => {
         if (!alive) return
         setLoading(true)
-        fetch('/api/reactions')
+        const qp = lovedRegion && lovedRegion !== 'GLOBAL' ? `?region=${encodeURIComponent(lovedRegion)}` : ''
+        fetch(`/api/reactions${qp}`)
           .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
           .then((d) => {
             if (!alive) return
@@ -124,7 +131,7 @@ export function ChartsView() {
     return () => {
       alive = false
     }
-  }, [region, mode, genre, refreshKey])
+  }, [region, mode, genre, refreshKey, lovedRegion])
 
   return (
     <div className="px-4 sm:px-6 py-4">
@@ -262,6 +269,29 @@ export function ChartsView() {
         </div>
       )}
 
+      {/* Loved region pills (Q3.12 — community loves per region) */}
+      {mode === 'loved' && (
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {['GLOBAL', 'BD', 'IN', 'PK', 'US', 'GB', 'DE', 'JP'].map((r) => (
+            <button
+              key={r}
+              onClick={() => setLovedRegion(r)}
+              className={cn(
+                'flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                lovedRegion === r
+                  ? 'bg-primary/20 text-primary ring-1 ring-primary/40'
+                  : 'bg-accent/60 text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <Globe className="h-3 w-3" /> {REGION_LABELS[r] ?? r}
+            </button>
+          ))}
+          <span className="hidden items-center text-[11px] text-muted-foreground sm:flex">
+            {t('Loves follow the listener\u2019s Settings region — switch above.')}
+          </span>
+        </div>
+      )}
+
       {/* loading skeletons */}
       {loading && (
         <div className="space-y-6">
@@ -290,29 +320,58 @@ export function ChartsView() {
         <>
           <TrackCardRow
             title={t('Loved by the community — last 30 days')}
-            items={loved.map((t) => ({
-              id: t.trackId,
-              title: t.title,
-              artist: t.artist,
-              artwork: t.artwork || '',
+            items={loved.map((lv) => ({
+              id: lv.trackId,
+              title: lv.title,
+              artist: lv.artist,
+              artwork: lv.artwork || '',
               duration: 0,
-              source: t.source as 'yt' | 'au',
+              source: lv.source as 'yt' | 'au',
             }))}
+            badge={(item) => {
+              const lv = loved.find((x) => x.trackId === item.id)
+              if (!lv) return null
+              if (lv.trend === 'new') {
+                return (
+                  <span className="inline-flex items-center gap-0.5 text-primary" aria-label={t('New this week')}>
+                    <Sparkles className="h-2.5 w-2.5" aria-hidden="true" /> {t('new')}
+                  </span>
+                )
+              }
+              if (lv.trend === 'up') {
+                return (
+                  <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400" aria-label={t('Up {0} this week', [lv.delta])}>
+                    <TrendingUp className="h-2.5 w-2.5" aria-hidden="true" /> +{lv.delta}
+                  </span>
+                )
+              }
+              if (lv.trend === 'down') {
+                return (
+                  <span className="inline-flex items-center gap-0.5 text-muted-foreground" aria-label={t('Down {0} this week', [Math.abs(lv.delta)])}>
+                    <TrendingDown className="h-2.5 w-2.5" aria-hidden="true" /> {lv.delta}
+                  </span>
+                )
+              }
+              return (
+                <span className="inline-flex items-center gap-0.5 text-muted-foreground" aria-label={t('Steady this week')}>
+                  <Minus className="h-2.5 w-2.5" aria-hidden="true" />
+                </span>
+              )
+            }}
             onPlayAll={() => {
-              const items = loved.map((t) => ({
-                id: t.trackId,
-                title: t.title,
-                artist: t.artist,
-                artwork: t.artwork || '',
+              const items = loved.map((lv) => ({
+                id: lv.trackId,
+                title: lv.title,
+                artist: lv.artist,
+                artwork: lv.artwork || '',
                 duration: 0,
-                source: t.source as 'yt' | 'au',
+                source: lv.source as 'yt' | 'au',
               }))
               if (items.length > 0) playItem(items[0], items)
             }}
           />
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Built from anonymous ♥ reactions — aggregated counts only, never personal data. Songs
-            show until their reactions age out (30 days).
+            {t('Built from anonymous ♥ reactions — aggregated counts only, never personal data. Badges show this week\u2019s anonymous momentum (last 7 days vs the 23 before). Songs age out after 30 days.')}
           </p>
         </>
       )}

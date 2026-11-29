@@ -44,6 +44,7 @@ model Playlist {
   cover       String?
   items       PlaylistItem[]
   shares      PlaylistShare[]
+  collabs     PlaylistCollab[]
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 }
@@ -76,6 +77,7 @@ model Reaction {
 
   @@index([trackId])
   @@index([createdAt])
+  @@index([region, createdAt])
 }
 
 model PlaylistItem {
@@ -125,4 +127,58 @@ model QueueHandoff {
   createdAt  DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// Q3.10 — ephemeral shared listening rooms (no accounts, poll-synced).
+// Anyone with the 6-char code can join; only the device holding hostKey can
+// push playback state. Rooms self-expire (server prunes after 3 h idle).
+// members/pulses are JSON maps — presence and emoji reactions, pruned on read.
+model ListenRoom {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  hostLabel String   @default("Host")
+  hostKey   String
+  queue     String   @default("[]") // JSON array of room tracks (MusicItem-ish)
+  index     Int      @default(0)
+  position  Float    @default(0)
+  paused    Boolean  @default(true)
+  members   String   @default("{}") // JSON { label: lastSeenMs }
+  pulses    String   @default("[]") // JSON [{ id, label, emoji, at }]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([updatedAt])
+}
+
+// Q3.11 — community-submitted Waves (share-code based). The submitter sends
+// an existing DHUN1 code; the server decodes + auto-moderates it. Anonymous
+// by design: only a device label, no identity, no IP.
+model WaveSubmission {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  title     String
+  tagline   String   @default("")
+  label     String   @default("A listener")
+  items     String   // JSON array of sanitized tracks (max 18)
+  status    String   @default("approved") // approved | rejected (manual review field)
+  plays     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+// Q3.13 — append-only playlist collaboration via merge codes. The owner mints
+// a token; anyone holding it can read the snapshot and append tracks (deduped
+// by source:trackId). Contributors can never delete or reorder.
+model PlaylistCollab {
+  id          String   @id @default(cuid())
+  token       String   @unique
+  playlistId  String
+  playlist    Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  contributes Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([playlistId])
 }

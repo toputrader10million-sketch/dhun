@@ -647,4 +647,120 @@ export const BN: Record<string, string> = {
   'Stream cap: none': 'স্ট্রিম সীমা: নেই',
   'The cap applies to YouTube Hi-Fi streams and offline downloads. Audius and Jamendo proxies have no bitrate selector — lighter artwork applies everywhere.':
     'সীমাটি YouTube Hi-Fi স্ট্রিম ও অফলাইন ডাউনলোডে কাজ করে। Audius ও Jamendo প্রক্সিতে বিটরেট নির্বাচক নেই — হালকা আর্টওয়ার্ক সবখানে কাজ করে।',
+
+  // Q3 — Social depth, still anonymous (Phase Q3)
+  'Listen together': 'একসাথে শোনা',
+  'Listening room': 'লিসেনিং রুম',
+  'Create or join': 'তৈরি বা যোগ দিন',
+  'Create a room': 'রুম তৈরি করুন',
+  'Join with code': 'কোড দিয়ে যোগ দিন',
+  'Create room': 'রুম তৈরি করুন',
+  'Join room': 'রুমে যোগ দিন',
+  'Room name': 'রুমের নাম',
+  'Room name (optional)': 'রুমের নাম (ঐচ্ছিক)',
+  'Room code': 'রুম কোড',
+  'Room is live': 'রুম চালু হয়েছে',
+  'Share the code with friends — they join with it.': 'কোডটি বন্ধুদের দিন — তারা এটি দিয়ে যোগ দেবে।',
+  'You joined the room': 'রুমে যোগ দিয়েছেন',
+  "The host's queue takes over — leave anytime.": 'হোস্টের কিউ চালু হবে — যখন চান বেরিয়ে যেতে পারেন।',
+  'Enter the 6-character room code': '৬ অক্ষরের রুম কোড লিখুন',
+  'Ask the host for their 6-character code, or tap an invite link.':
+    'হোস্টের কাছ থেকে ৬ অক্ষরের কোড নিন, বা ইনভাইট লিংকে ট্যাপ করুন।',
+  'You are the host': 'আপনি হোস্ট',
+  'Host': 'হোস্ট',
+  'listening': 'জন শুনছে',
+  'Now': 'এখন',
+  'Copy code': 'কোড কপি',
+  'Copy invite link': 'ইনভাইট লিংক কপি',
+  'Invite link': 'ইনভাইট লিংক',
+  'Close room for everyone': 'সবার জন্য রুম বন্ধ করুন',
+  'Room closed for everyone': 'সবার জন্য রুম বন্ধ হয়েছে',
+  'Leave room': 'রুম ছেড়ে দিন',
+  'You left the room (it stays open for guests)': 'রুম ছেড়েছেন (অতিথিদের জন্য খোলা থাকবে)',
+  'You left the listening room': 'লিসেনিং রুম ছেড়ে দিয়েছেন',
+  'Your room ended after 3 hours of quiet': '৩ ঘণ্টা নিষ্ক্রিয় থাকায় আপনার রুম শেষ হয়েছে',
+  'The room ended — the host closed it or it timed out': 'রুম শেষ হয়েছে — হোস্ট বন্ধ করেছে বা সময় শেষ',
+  'Open room details': 'রুমের বিবরণ খুলুন',
+  'Open room': 'রুম খুলুন',
+  'host': 'হোস্ট',
+  'React with an emoji': 'ইমোজি দিয়ে সাড়োশ জানান',
+  'React {0}': 'সাড়োশ: {0}',
+  'Rooms sync every ~3 seconds — great for hanging out, not for DJ precision. No accounts: only device labels are visible.':
+    'রুম প্রতি ~৩ সেকেন্ডে সিঙ্ক হয় — আড্ডা আর একসাথে শোনার জন্য দারুণ, ডিজে-নির্ভুল নয়। অ্যাকাউন্ট নেই: শুধু ডিভাইসের নাম দেখা যায়।',
+  'Rooms sync every ~3 seconds — great for hanging out, not for DJ precision. If you pause, you stay paused until the host switches tracks. No accounts: only device labels are visible.':
+    'রুম প্রতি ~৩ সেকেন্ডে সিঙ্ক হয় — আড্ডার জন্য দারুণ, ডিজে-নির্ভুল নয়। আপনি থামালে হোস্ট গান বদলানো পর্যন্ত থেমে থাকবেন। অ্যাকাউন্ট নেই: শুধু ডিভাইসের নাম দেখা যায়।',
+  'Anonymous by design — no accounts, no sign-in, only a device label you control in Settings.':
+    'নকশায়ই নাম-বিহীন — অ্যাকাউন্ট বা সাইন-ইন নেই, শুধু সেটিংসে আপনার নিয়ন্ত্রিত ডিভাইস লেবেল।',
+  'Turn your queue into a shared room — friends who join hear the same songs in their own app, synced every few seconds.':
+    'আপনার কিউকে শেয়ার্ড রুমে বদলান — যোগ দেওয়া বন্ধুরা নিজেদের অ্যাপে একই গান শুনবে, কয়েক সেকেন্ড পরপর সিঙ্কে।',
+  '{0} copied': '{0} কপি হয়েছে',
+
+  // Q3.12 — Loved chart expansion
+  'Loves follow the listener\u2019s Settings region — switch above.':
+    'লাভ শ্রোতার সেটিংস অঞ্চল মেনে চলে — ওপরে বদলে নিন।',
+  'New this week': 'এই সপ্তাহে নতুন',
+  'new': 'নতুন',
+  'Up {0} this week': 'এই সপ্তাহে {0} ধাপ ওঠা',
+  'Down {0} this week': 'এই সপ্তাহে {0} ধাপ নামা',
+  'Steady this week': 'এই সপ্তাহে অপরিবর্তিত',
+  'Built from anonymous ♥ reactions — aggregated counts only, never personal data. Badges show this week\u2019s anonymous momentum (last 7 days vs the 23 before). Songs age out after 30 days.':
+    'নাম-বিহীন ♥ প্রতিক্রিয়া থেকে তৈরি — শুধু মোট সংখ্যা, ব্যক্তিগত ডেটা নয়। ব্যাজ এই সপ্তাহের গতি দেখায় (শেষ ৭ দিন বনাম এর আগের ২৩ দিন)। ৩০ দিন পর গান সরে যায়।',
+
+  // Q3.11 — community waves
+  'from listeners': 'শ্রোতাদের থেকে',
+  'community': 'কমিউনিটি',
+  '{0} picks · by {1}': '{0} গান · {1}-এর জমা',
+  'picks': 'গান',
+  'Close the wave': 'ওয়েভ বন্ধ করুন',
+  'This wave couldn\u2019t load right now — tap the card again in a moment.':
+    'এই ওয়েভ এখন লোড হয়নি — একটু পরে আবার কার্ডে ট্যাপ করুন।',
+  'Submit to Waves': 'Waves-এ জমা দিন',
+  'Submit to Waves…': 'Waves-এ জমা দিন…',
+  'Share "{0}" with every Dhun listener as a community wave. It stays anonymous — only your device label appears.':
+    '"{0}"-কে কমিউনিটি ওয়েভ হিসেবে সব Dhun শ্রোতার সাথে ভাগ করুন। নাম-বিহীন থাকবে — শুধু আপনার ডিভাইস লেবেল দেখা যাবে।',
+  'Wave title (e.g. "Monsoon evenings")': 'ওয়েভের শিরোনাম (যেমন "বর্ষার সন্ধ্যা")',
+  'Wave title': 'ওয়েভের শিরোনাম',
+  'One-line vibe (optional)': 'এক লাইনের ভাব (ঐচ্ছিক)',
+  'Wave tagline': 'ওয়েভের ট্যাগলাইন',
+  'Waves need 4–18 tracks — trim or extend the playlist first (currently {0}).':
+    'ওয়েভে ৪–১৮টি গান দরকার — আগে প্লেলিস্ট ঠিক করুন (এখন {0})।',
+  'Publish wave': 'ওয়েভ প্রকাশ করুন',
+  'Wave published!': 'ওয়েভ প্রকাশিত!',
+  '"{0}" is now live in the Waves strip for everyone.': '"{0}" এখন Waves স্ট্রিপে সবার জন্য চালু।',
+  'This exact track list is already a wave': 'এই গানের তালিকা আগেই একটি ওয়েভ হয়েছে',
+  'Duplicates are skipped — find it in the Waves strip as "{0}".': 'ডুপ্লিকেট বাদ — Waves স্ট্রিপে "{0}" নামে খুঁজে পাবেন।',
+  'Could not submit the wave': 'ওয়েভ জমা হয়নি',
+  'Automated checks keep Waves clean: 4–18 distinct songs, no links, exact duplicates return the original wave. The newest 30 community waves stay live.':
+    'স্বয়ংক্রিয় যাচাই Waves পরিষ্কার রাখে: ৪–১৮টি আলাদা গান, লিংক নয়, হুবহু ডুপ্লিকেটে আগের ওয়েভ ফেরত যায়। সর্বশেষ ৩০টি কমিউনিটি ওয়েভ থাকে।',
+
+  // Q3.13 — playlist collab
+  'Invite collaborators': 'সহযোগী আমন্ত্রণ',
+  'Invite collaborators…': 'সহযোগী আমন্ত্রণ…',
+  'Share the merge code and friends can add songs to "{0}" — they can never delete or reorder anything, and duplicates are skipped automatically.':
+    'মার্জ কোড ভাগ করুন — বন্ধুরা "{0}"-এ গান যোগ করতে পারবে; কিছু মুছতে বা সাজাতে পারবে না, ডুপ্লিকেট স্বয়ংক্রিয়ভাবে বাদ যাবে।',
+  'Could not mint a collab code — try again later': 'কোল্যাব কোড তৈরি হয়নি — একটু পরে চেষ্টা করুন',
+  '{0} songs added by collaborators so far': 'সহযোগীরা এ পর্যন্ত {0}টি গান যোগ করেছে',
+  'No contributions yet': 'এখনো কোনো যোগ নেই',
+  'Collab code': 'কোল্যাব কোড',
+  'Collab code revoked': 'কোল্যাব কোড বাতিল হয়েছে',
+  'Old codes stop working immediately.': 'পুরনো কোড সঙ্গে সঙ্গে বন্ধ হয়ে যাবে।',
+  'Could not revoke the code': 'কোড বাতিল হয়নি',
+  'Mint a collab code': 'কোল্যাব কোড তৈরি করুন',
+  'Add to a shared playlist': 'শেয়ার্ড প্লেলিস্টে যোগ করুন',
+  'That collab code is no longer active': 'কোল্যাব কোডটি আর কাজ করছে না',
+  'Network problem — try again': 'নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন',
+  '{0} added by collaborators': 'সহযোগীরা {0}টি যোগ করেছে',
+  'Latest': 'সর্বশেষ',
+  'Pick what to contribute — favorites in one tap, or paste any Dhun share code. Append-only: nothing gets deleted or reordered.':
+    'যা যোগ করবেন বেছে নিন — এক ট্যাপে ফেভারিট, বা যেকোনো Dhun শেয়ার কোড পেস্ট। শুধু যোগ: কিছুই মুছবে বা সাজাবে না।',
+  'Use my favorites': 'আমার ফেভারিট ব্যবহার করুন',
+  'No favorites yet — love some songs first': 'ফেভারিট নেই — আগে কিছু গান ভালোবাসুন',
+  'Favorites loaded — {0} songs ready': 'ফেভারিট লোড হয়েছে — {0}টি গান প্রস্তুত',
+  'Ready to contribute from "{0}"': '"{0}" থেকে যোগ করার জন্য প্রস্তুত',
+  '{0} songs added': '{0}টি গান যোগ হয়েছে',
+  'Nothing new to add': 'নতুন কিছু যোগ করার নেই',
+  '{0} duplicates were skipped — the playlist stays clean.': '{0}টি ডুপ্লিকেট বাদ গেছে — প্লেলিস্ট পরিষ্কার থাকবে।',
+  'Adding…': 'যোগ হচ্ছে…',
+  'Add to the playlist': 'প্লেলিস্টে যোগ করুন',
+  'You contribute as "{0}" — a device label, not an account.': 'আপনি "{0}" হিসেবে যোগ করছেন — অ্যাকাউন্ট নয়, ডিভাইস লেবেল।',
 }

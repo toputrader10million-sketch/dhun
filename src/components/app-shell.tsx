@@ -27,6 +27,10 @@ import { DesktopWidget } from '@/components/player/desktop-widget'
 import { HandoffNudge } from '@/components/player/handoff-nudge'
 import { OnboardingTour } from '@/components/onboarding-tour'
 import { InstallSheet } from '@/components/pwa/install-sheet'
+import { RoomBar } from '@/components/room/room-bar'
+import { ListenDialog } from '@/components/room/listen-dialog'
+import { CollabContributeDialog } from '@/components/collab-dialogs'
+import { useRoom } from '@/store/room'
 import { handleProtocolLink } from '@/lib/pwa-links'
 import { useUi, type ViewId } from '@/store/ui'
 import { usePlayer } from '@/store/player'
@@ -214,6 +218,25 @@ export function AppShell() {
     }
   }, [])
 
+  // Q3.10/Q3.13 — social deep links on boot: /?room=<code> (listen together)
+  // and /?collab=<token> (playlist merge code). Room rehydrate for reloads.
+  useEffect(() => {
+    useRoom.getState().hydrate()
+    try {
+      const params = new URLSearchParams(window.location.search)
+      const room = params.get('room')
+      if (room && /^[A-Za-z0-9]{4,8}$/.test(room)) {
+        useUi.getState().openRoomInvite(room)
+      }
+      const collab = params.get('collab')
+      if (collab && /^[A-Za-z0-9_-]{4,64}$/.test(collab)) {
+        useUi.getState().openCollab(collab)
+      }
+    } catch {
+      /* noop */
+    }
+  }, [])
+
   // Day 43 — sync <html lang> for screen readers + font shaping
   useEffect(() => {
     document.documentElement.lang = language === 'bn' ? 'bn' : 'en'
@@ -263,6 +286,9 @@ export function AppShell() {
       <Toaster position="bottom-center" richColors closeButton />
       <OfflineBanner />
       <DegradedBanner />
+      <RoomBar />
+      <ListenDialog />
+      <CollabContributeDialog />
 
       <div className="min-h-screen">
         {/* Desktop sidebar (from lg: tablets keep the roomy full-width layout) */}
