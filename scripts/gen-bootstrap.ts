@@ -49,18 +49,51 @@ interface Model {
   fields: Field[]
 }
 
-function parseModels(src: string): Model[] {
+/**
+ * Quote-aware brace scanner: returns the body between the braces of
+ * `model <name> { … }`. Regexes like `[^}]*` cannot be used here — Prisma
+ * string literals legitimately contain braces (e.g. `@default("{}")`) and
+ * comments used to as well, both of which truncated the block (the Q3
+ * ListenRoom incident: `pulses`/`createdAt`/`updatedAt` silently dropped
+ * from the generated DDL → production 500).
+ */
+function extractModelBlock(src: string, name: string): string | null {
+  const head = src.search(new RegExp(`model\\s+${name}\\s*\\{`))
+  if (head < 0) return null
+  const open = src.indexOf('{', head)
+  let depth = 0
+  let inQuote: string | null = null
+  for (let i = open; i < src.length; i++) {
+    const ch = src[i]
+    if (inQuote) {
+      if (ch === inQuote && src[i - 1] !== '\\') inQuote = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      inQuote = ch
+      continue
+    }
+    if (ch === '{') depth++
+    else if (ch === '}') {
+      depth--
+      if (depth === 0) return src.slice(open + 1, i)
+    }
+  }
+  return null
+}
+
+function parseModels(clean: string): Model[] {
   const models: Model[] = []
-  const modelRe = /model\s+(\w+)\s*\{([^}]*)\}/g
-  for (const m of src.matchAll(modelRe)) {
+  // `clean` has `//` comments stripped up front (harmless here: no string
+  // default in this schema contains //); brace matching handles the rest.
+  for (const m of clean.matchAll(/model\s+(\w+)\s*\{/g)) {
     const name = m[1]
+    const body = extractModelBlock(clean, name)
+    if (body === null) continue
     const fields: Field[] = []
-    for (const rawLine of m[2].split('\n')) {
+    for (const rawLine of body.split('\n')) {
       let line = rawLine.trim()
       if (!line || line.startsWith('//')) continue
-      // strip trailing inline comments defensively
-      const cIdx = line.indexOf(' //')
-      if (cIdx >= 0) line = line.slice(0, cIdx).trim()
       if (line.startsWith('@@')) continue // model-level attributes handled below
       // Prisma fields are "name Type [attrs…]" — attrs are OPTIONAL
       // (e.g. `trackId String` has none and must still become a column).
@@ -112,9 +145,31 @@ function quoteDefault(value: string, type: string): string | null {
   return null
 }
 
-function buildDDL(models: Model[]): string[] {
+/** Type-based fallback default for ALTER ADD COLUMN of a NOT NULL column. */
+function alterFallback(type: string): string | null {
+  switch (type) {
+    case 'TEXT':
+      return "''"
+    case 'INTEGER':
+      return '0'
+    case 'REAL':
+      return '0'
+    case 'BOOLEAN':
+      return 'false'
+    case 'DATETIME':
+      return 'CURRENT_TIMESTAMP'
+    default:
+      return null // BLOB etc. — emit without NOT NULL instead
+  }
+}
+
+function buildDDL(
+  models: Model[],
+  clean: string
+): { statements: string[]; columnPatches: Record<string, string[]> } {
   const known = modelNames(models)
   const statements: string[] = []
+  const columnPatches: Record<string, string[]> = {}
 
   for (const model of models) {
     const cols: string[] = []
@@ -159,6 +214,25 @@ function buildDDL(models: Model[]): string[] {
       }
       cols.push(col)
 
+      // Q3 self-healing: remember an ADD COLUMN fragment for every non-id
+      // column so the lazy bootstrap can patch tables created by an OLDER
+      // generator (the production ListenRoom incident: a truncated CREATE
+      // TABLE shipped first, and CREATE TABLE IF NOT EXISTS never fixes an
+      // existing table). ALTER cannot add FK constraints — FK scalars are
+      // added as plain columns there.
+      if (!isId) {
+        let alter = `"${f.name}" ${sqlType}`
+        const def = extract(f.attrs, 'default')
+        let ddlDefault = def !== null ? quoteDefault(def, f.type) : null
+        const notNull = !f.optional
+        if (ddlDefault === null && notNull) ddlDefault = alterFallback(sqlType)
+        if (ddlDefault !== null) {
+          alter += ` DEFAULT ${ddlDefault}`
+          if (notNull) alter += ' NOT NULL'
+        }
+        ;(columnPatches[model.name] ??= []).push(alter)
+      }
+
       const fk = fkScalars.get(f.name)
       if (fk) {
         const action = fk.onDelete ? ` ON DELETE ${FK_ACTION[fk.onDelete] ?? 'NO ACTION'}` : ''
@@ -168,9 +242,8 @@ function buildDDL(models: Model[]): string[] {
       }
     }
 
-    // model-level attributes live on non-field lines; re-scan raw model block
-    const blockRe = new RegExp(`model\\s+${model.name}\\s*\\{([\\s\\S]*?)\\}`)
-    const block = src.match(blockRe)?.[1] ?? ''
+    // model-level attributes live on non-field lines; re-scan the model body
+    const block = extractModelBlock(clean, model.name) ?? ''
     for (const rawLine of block.split('\n')) {
       const line = rawLine.trim()
       if (!line.startsWith('@@')) continue
@@ -200,13 +273,21 @@ function buildDDL(models: Model[]): string[] {
     }
     statements.push(...attrOnly)
   }
-  return statements
+  return { statements, columnPatches }
 }
 
 const src = readFileSync(SCHEMA_PATH, 'utf8')
-const models = parseModels(src)
+// Comment-stripped source shared by both passes (block extraction + @@attr scan).
+const clean = src
+  .split('\n')
+  .map((l) => {
+    const i = l.indexOf('//')
+    return i >= 0 ? l.slice(0, i) : l
+  })
+  .join('\n')
+const models = parseModels(clean)
 if (models.length === 0) throw new Error('No models parsed from schema.prisma — aborting')
-const ddl = buildDDL(models)
+const { statements: ddl, columnPatches } = buildDDL(models, clean)
 
 const banner = `/**
  * AUTO-GENERATED by scripts/gen-bootstrap.ts — DO NOT EDIT BY HAND.
@@ -221,8 +302,14 @@ export const GENERATED_DDL: string[] = [
 `
 
 const body = ddl.map((s) => `  ${JSON.stringify(s)},`).join('\n')
-writeFileSync(OUT_PATH, `${banner}${body}\n]\n`)
+const patchBody = Object.entries(columnPatches)
+  .map(([table, cols]) => `  ${JSON.stringify(table)}: [\n${cols.map((c) => `    ${JSON.stringify(c)},`).join('\n')}\n  ],`)
+  .join('\n')
+writeFileSync(
+  OUT_PATH,
+  `${banner}${body}\n]\n\n// Q3 self-healing: ADD COLUMN fragments for every non-id column, keyed by\n// table. The lazy bootstrap PRAGMAs each table and ALTERs in whatever an\n// older generator (or an older schema) left behind.\nexport const GENERATED_COLUMNS: Record<string, string[]> = {\n${patchBody}\n}\n`
+)
 
-console.log(`[gen-bootstrap] parsed ${models.length} models → ${ddl.length} DDL statements`)
+console.log(`[gen-bootstrap] parsed ${models.length} models → ${ddl.length} DDL statements, ${Object.values(columnPatches).flat().length} column patches`)
 console.log(`[gen-bootstrap] wrote ${OUT_PATH}`)
 for (const model of models) console.log(`  - ${model.name}`)

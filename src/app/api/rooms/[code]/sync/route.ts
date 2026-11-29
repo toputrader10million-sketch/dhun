@@ -120,7 +120,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cod
     }
     if (isHost) {
       if (body.queue !== undefined) data.queue = JSON.stringify(sanitizeQueue(body.queue))
-      if (typeof body.index === 'number' && Number.isFinite(body.index)) data.index = Math.max(0, Math.round(body.index))
+      if (typeof body.index === 'number' && Number.isFinite(body.index)) data.trackIndex = Math.max(0, Math.round(body.index))
       if (typeof body.position === 'number' && Number.isFinite(body.position)) data.position = Math.max(0, body.position)
       if (typeof body.paused === 'boolean') data.paused = body.paused
     }
@@ -138,7 +138,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cod
         name: updated.name,
         hostLabel: updated.hostLabel,
         queue: freshQueue,
-        index: freshQueue.length > 0 ? Math.min(updated.index, freshQueue.length - 1) : 0,
+        index: freshQueue.length > 0 ? Math.min(updated.trackIndex, freshQueue.length - 1) : 0,
         position: updated.position,
         paused: updated.paused,
         pulses: freshPulses,
@@ -148,7 +148,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cod
         updatedAt: updated.updatedAt.toISOString(),
       },
     })
-  } catch {
+  } catch (err) {
+    console.error('[room-sync] failed:', err)
     return apiError('Room sync failed', { status: 500 })
   }
 }

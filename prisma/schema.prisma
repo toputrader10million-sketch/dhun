@@ -133,20 +133,22 @@ model QueueHandoff {
 // Anyone with the 6-char code can join; only the device holding hostKey can
 // push playback state. Rooms self-expire (server prunes after 3 h idle).
 // members/pulses are JSON maps — presence and emoji reactions, pruned on read.
+// NOTE: no curly braces in comments — the bootstrap generator parses blocks
+// with brace counting, and a `}` inside a comment would truncate the model.
 model ListenRoom {
-  id        String   @id @default(cuid())
-  code      String   @unique
-  name      String
-  hostLabel String   @default("Host")
-  hostKey   String
-  queue     String   @default("[]") // JSON array of room tracks (MusicItem-ish)
-  index     Int      @default(0)
-  position  Float    @default(0)
-  paused    Boolean  @default(true)
-  members   String   @default("{}") // JSON { label: lastSeenMs }
-  pulses    String   @default("[]") // JSON [{ id, label, emoji, at }]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  code       String   @unique
+  name       String
+  hostLabel  String   @default("Host")
+  hostKey    String
+  queue      String   @default("[]")
+  trackIndex Int      @default(0)
+  position   Float    @default(0)
+  paused     Boolean  @default(true)
+  members    String   @default("{}")
+  pulses     String   @default("[]")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([updatedAt])
 }
