@@ -26,17 +26,20 @@ import { GENERATED_DDL, GENERATED_COLUMNS } from '@/lib/db-bootstrap.generated'
 
 let bootstrapPromise: Promise<boolean> | null = null
 
+/**
+ * Q3 — column self-heal. ALTER ADD COLUMN is idempotent by tolerance: a
+ * missing column is added, an existing one raises "duplicate column name"
+ * which we ignore. (PRAGMA table_info was avoided deliberately — raw PRAGMA
+ * support differs between Prisma drivers, while $executeRawUnsafe ALTER is
+ * proven on both the plain engine and the libsql driver adapter.)
+ */
 async function patchColumns(): Promise<void> {
   for (const [table, cols] of Object.entries(GENERATED_COLUMNS)) {
-    const rows = (await db.$queryRawUnsafe<{ name: string }[]>(
-      `PRAGMA table_info("${table}")`
-    )) as unknown as { name: string }[]
-    const existing = new Set((rows ?? []).map((r) => r.name))
-    if (existing.size === 0) continue // table absent — the DDL above creates it whole
     for (const colDef of cols) {
-      const colName = colDef.match(/"([^"]+)"/)?.[1]
-      if (colName && !existing.has(colName)) {
+      try {
         await db.$executeRawUnsafe(`ALTER TABLE "${table}" ADD COLUMN ${colDef}`)
+      } catch {
+        /* duplicate column (already patched) or table absent (DDL above made it) */
       }
     }
   }
