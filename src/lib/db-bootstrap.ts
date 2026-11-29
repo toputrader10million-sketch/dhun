@@ -49,10 +49,19 @@ export function ensureNewTables(): Promise<boolean> {
   if (!bootstrapPromise) {
     bootstrapPromise = (async () => {
       try {
-        for (const sql of GENERATED_DDL) {
+        // Phase order matters (Q3 lesson): on a table created by an OLDER
+        // generator, CREATE INDEX on a column that only the column-patch
+        // step adds would fail with "no such column". So: tables → column
+        // patches → indexes.
+        const tableCreates = GENERATED_DDL.filter((s) => s.startsWith('CREATE TABLE'))
+        const indexes = GENERATED_DDL.filter((s) => !s.startsWith('CREATE TABLE'))
+        for (const sql of tableCreates) {
           await db.$executeRawUnsafe(sql)
         }
         await patchColumns()
+        for (const sql of indexes) {
+          await db.$executeRawUnsafe(sql)
+        }
         return true
       } catch (err) {
         console.error('[db-bootstrap] failed:', err)
