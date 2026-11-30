@@ -119,10 +119,36 @@ export async function trendingTracks(limit = 24, genre?: string): Promise<MusicI
   )
 }
 
-/** Resolve the CDN mp3 URL for a track (follows the discovery-node redirect). */
-export async function resolveAudiusStreamUrl(trackId: string): Promise<string> {
+/** Resolve the CDN mp3 URL for a track (follows the discovery-node redirect).
+ * Q4.14 — `preferredHosts` (user-registered gateways, server-validated) are
+ * tried first; auto-discovery covers the rest. */
+export async function resolveAudiusStreamUrl(
+  trackId: string,
+  preferredHosts?: string[]
+): Promise<string> {
+  const streamPath = `/v1/tracks/${encodeURIComponent(trackId)}/stream?app_name=${AUDIUS_APP_NAME}`
+  for (const host of preferredHosts ?? []) {
+    try {
+      const url = `${host}${streamPath}`
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+      try {
+        const res = await withBreaker('audius', async () => {
+          const r = await fetch(url, { redirect: 'manual', cache: 'no-store' })
+          return r
+        })
+        const location = res.headers.get('location')
+        if (location) return location
+        return url
+      } finally {
+        clearTimeout(timer)
+      }
+    } catch {
+      // custom host failed — fall through to discovery
+    }
+  }
   const host = await discoverHost()
-  const url = `${host}/v1/tracks/${encodeURIComponent(trackId)}/stream?app_name=${AUDIUS_APP_NAME}`
+  const url = `${host}${streamPath}`
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
   try {

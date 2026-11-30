@@ -76,6 +76,7 @@ import { useCast } from '@/lib/cast'
 import { HandoffDialog } from '@/components/player/handoff-dialog'
 import { StorageCard } from '@/components/settings/storage-card'
 import { PerfCard } from '@/components/settings/perf-card'
+import { InstanceRegistryCard } from '@/components/settings/instance-registry-card'
 // Day 52-55 — Pro tier surface (upsell sheet, badges, animated crown, stats)
 import { ProSheet, useProSheet } from '@/components/premium/pro-sheet'
 import { ProBadge, ProCrown, ProLockChip, useProAction } from '@/components/premium/pro-badge'
@@ -83,6 +84,8 @@ import { PRO_FEATURES } from '@/lib/premium'
 import { useUsageStats, loyaltyStatus } from '@/lib/usage-stats'
 import { useT, LANGUAGES } from '@/lib/i18n'
 import type { InstanceStatus } from '@/lib/types'
+import { settingsBackup } from '@/store/settings'
+import { useInstances } from '@/store/instances'
 import { EQ_FREQUENCIES } from '@/engine/hifi'
 import { cn } from '@/lib/utils'
 
@@ -723,13 +726,13 @@ export function SettingsView() {
     <div className="px-4 sm:px-6 py-4 max-w-2xl mx-auto pb-16">
       <h1 className="text-2xl font-extrabold tracking-tight mb-6">{t('Settings')}</h1>
 
-      {/* Day 43 — Language switch (English / বাংলা), instant + persisted */}
+      {/* Day 43 / Q4.16 — Language switch (English / বাংলা / हिन्दी), instant + persisted */}
       <section aria-label="Language" className="dhun-fade-up mb-6 rounded-2xl border p-4 sm:p-5">
         <h2 className="mb-1 flex items-center gap-2 font-semibold">
           <Globe className="h-4 w-4 text-primary" /> {t('Language')}
         </h2>
-        <p className="mb-4 text-xs text-muted-foreground">{t('Switch the whole app instantly — English or বাংলা.')}</p>
-        <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
+        <p className="mb-4 text-xs text-muted-foreground">{t('Switch the whole app instantly — English, বাংলা or हिन्दी.')}</p>
+        <div className="grid grid-cols-3 gap-2 sm:max-w-md">
           {LANGUAGES.map((l) => {
             const active = language === l.id
             return (
@@ -1321,19 +1324,34 @@ export function SettingsView() {
                   try {
                     const res = await fetch('/api/sync/data')
                     if (!res.ok) throw new Error()
-                    const blob = await res.blob()
+                    const library = await res.json()
+                    // Q4.18 — full envelope: cloud library + local settings +
+                    // gateway registry. Everything needed to rebuild this device.
+                    const inst = useInstances.getState()
+                    const envelope = {
+                      format: 'dhun-full-backup',
+                      version: 1,
+                      app: 'Dhun',
+                      exportedAt: new Date().toISOString(),
+                      settings: settingsBackup(),
+                      instances: { customPiped: inst.customPiped, customAudius: inst.customAudius, pin: inst.pin },
+                      library,
+                    }
+                    const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' })
                     const a = document.createElement('a')
                     a.href = URL.createObjectURL(blob)
-                    a.download = `dhun-backup-${new Date().toISOString().slice(0, 10)}.json`
+                    a.download = `dhun-full-backup-${new Date().toISOString().slice(0, 10)}.json`
                     a.click()
                     URL.revokeObjectURL(a.href)
-                    toast.success(t('Backup downloaded'))
+                    toast.success(t('Full backup downloaded'), {
+                      description: t('Library, settings and gateway registry in one file.'),
+                    })
                   } catch {
                     toast.error(t('Export failed'))
                   }
                 }}
               >
-                {t('Export backup')}
+                {t('Export everything')}
               </Button>
               <Button
                 variant="outline"
@@ -1353,10 +1371,45 @@ export function SettingsView() {
                   if (!file) return
                   try {
                     const text = await file.text()
+                    const parsed = JSON.parse(text) as {
+                      format?: string
+                      version?: number
+                      settings?: Record<string, unknown>
+                      instances?: { customPiped?: string[]; customAudius?: string[]; pin?: string | null }
+                      library?: Record<string, unknown>
+                    }
+                    // Q4.18 — full backup: restore local settings + registry first,
+                    // then merge the cloud library payload with the chosen strategy.
+                    if (parsed?.format === 'dhun-full-backup' && parsed.library) {
+                      const settingsApplied = useSettings.getState().restoreSettings(parsed.settings ?? {})
+                      const instState = useInstances.getState()
+                      instState.restore(parsed.instances ?? {})
+                      const res = await fetch('/api/sync/data', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...parsed.library, strategy: importStrategy }),
+                      })
+                      const d = await res.json()
+                      if (!res.ok) throw new Error()
+                      const r = d?.resolved
+                      toast.success(
+                        t('Imported: {0} favorites, {1} playlists', [d?.imported?.favorites ?? 0, d?.imported?.playlists ?? 0]),
+                        {
+                          description: t(
+                            '{0} settings restored. Conflict rules applied: {1} favorites + {2} playlists kept from the cloud, {3} playlists merged.',
+                            [settingsApplied, r?.favoritesKept ?? 0, r?.playlistsKept ?? 0, r?.playlistsAppended ?? 0]
+                          ),
+                        }
+                      )
+                      useLibrary.getState().loadAll()
+                      loadSync()
+                      return
+                    }
+                    // Legacy plain-library backup (Day 28 path)
                     const res = await fetch('/api/sync/data', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ ...JSON.parse(text), strategy: importStrategy }),
+                      body: JSON.stringify({ ...parsed, strategy: importStrategy }),
                     })
                     const d = await res.json()
                     if (!res.ok) throw new Error()
@@ -1522,6 +1575,11 @@ export function SettingsView() {
           )}
           .
         </p>
+
+        {/* Q4.14 — custom gateway registry (add / health-check / pin) */}
+        <div className="mt-4">
+          <InstanceRegistryCard />
+        </div>
       </section>
 
       {/* App */}

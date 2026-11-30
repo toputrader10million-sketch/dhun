@@ -4,6 +4,7 @@
  * buffers (and optionally trigger fresh probes) without duplicating state.
  */
 import { PIPED_INSTANCES } from '@/lib/piped'
+import type { CustomInstance } from '@/lib/instance-registry'
 
 const HISTORY_LIMIT = 40 // per instance, in-memory
 
@@ -29,11 +30,16 @@ function recordSample(base: string, sample: ProbeSample) {
 }
 
 export async function probe(base: string): Promise<{ ok: boolean; latencyMs: number }> {
+  // Audius discovery nodes expose a dedicated health endpoint; Piped needs a
+  // real (cheap) search round-trip.
+  const probeUrl = base.includes('audius')
+    ? `${base}/health_check`
+    : `${base}/search?q=test&filter=music_songs`
   const start = Date.now()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 6000)
   try {
-    const res = await fetch(`${base}/search?q=test&filter=music_songs`, {
+    const res = await fetch(probeUrl, {
       signal: controller.signal,
       redirect: 'follow',
       headers: { accept: 'application/json' },
@@ -59,9 +65,19 @@ export interface InstanceHealthRow {
   checks: number
   history: Array<{ t: number; ok: boolean; ms: number | null }>
   preferred: boolean
+  /** Q4.14 — true for user-registered gateways (probed alongside the fleet). */
+  custom?: boolean
+  /** Q4.14 — gateway family, when known (custom rows carry it). */
+  kind?: 'piped' | 'audius'
 }
 
-function summarize(base: string, ok: boolean, latencyMs: number, preferred: string): InstanceHealthRow {
+function summarize(
+  base: string,
+  ok: boolean,
+  latencyMs: number,
+  preferred: string,
+  extra?: { custom?: boolean; kind?: 'piped' | 'audius' }
+): InstanceHealthRow {
   const history = healthStore.get(base) ?? []
   const last20 = history.slice(-20)
   const okCount = last20.filter((s) => s.ok).length
@@ -81,18 +97,33 @@ function summarize(base: string, ok: boolean, latencyMs: number, preferred: stri
     // compact sparkline payload: latency (ms, null when failed)
     history: history.slice(-24).map((s) => ({ t: s.t, ok: s.ok, ms: s.ok ? s.latencyMs : null })),
     preferred: base === preferred,
+    ...(extra?.custom ? { custom: true } : {}),
+    ...(extra?.kind ? { kind: extra.kind } : {}),
   }
 }
 
-/** Probe every instance live, record samples, return the summarized map. */
-export async function probeAllInstances(preferred: string): Promise<InstanceHealthRow[]> {
-  return Promise.all(
+/** Probe every instance live, record samples, return the summarized map.
+ * Q4.14 — user-registered customs (server-validated) are probed in the same
+ * round and flagged `custom: true`. */
+export async function probeAllInstances(
+  preferred: string,
+  custom: CustomInstance[] = []
+): Promise<InstanceHealthRow[]> {
+  const builtIn = await Promise.all(
     PIPED_INSTANCES.map(async (base) => {
       const { ok, latencyMs } = await probe(base)
       recordSample(base, { t: Date.now(), ok, latencyMs })
       return summarize(base, ok, latencyMs, preferred)
     })
   )
+  const customRows = await Promise.all(
+    custom.map(async (c) => {
+      const { ok, latencyMs } = await probe(c.url)
+      recordSample(c.url, { t: Date.now(), ok, latencyMs })
+      return summarize(c.url, ok, latencyMs, preferred, { custom: true, kind: c.kind })
+    })
+  )
+  return [...builtIn, ...customRows]
 }
 
 /** No-network snapshot from the stored ring buffers (cheap, for /api/health). */

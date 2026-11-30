@@ -14,6 +14,7 @@
  */
 
 import { effectiveMaxBitrate } from '@/lib/data-saver'
+import { customInstancesParam } from '@/store/instances'
 
 export interface OfflineTrack {
   trackId: string
@@ -48,11 +49,23 @@ const DOWNLOAD_TIMEOUT_MS = 8 * 60 * 1000 // 8 minutes
 const DELETE_TIMEOUT_MS = 3000 // fallback resolve for OFFLINE_DELETE ack
 const SW_READY_TIMEOUT_MS = 5000 // don't hang forever when no SW exists
 
-/** Resolve the same-origin audio URL for a track (maxBitrate caps /api/audio, Q2.9). */
+/** Q4.14 — "inst=<base64>" query fragment from the custom-gateway registry. */
+function instancesQuery(): string {
+  try {
+    const inst = customInstancesParam()
+    return inst ? `inst=${encodeURIComponent(inst)}` : ''
+  } catch {
+    return ''
+  }
+}
+
+/** Resolve the same-origin audio URL for a track (maxBitrate caps /api/audio, Q2.9).
+ * Q4.14 — custom gateway registry rides along on YouTube/Audius paths. */
 export function audioUrlFor(id: string, source?: string, jamendoKey?: string, maxBitrate?: number): string {
-  if (source === 'au') return `/api/audius/stream/${id}`
+  const instQs = instancesQuery()
+  if (source === 'au') return `/api/audius/stream/${id}${instQs}`
   if (source === 'jm') return `/api/jamendo/stream/${id}${jamendoKey ? `?key=${encodeURIComponent(jamendoKey)}` : ''}`
-  return `/api/audio/${id}${maxBitrate && maxBitrate > 0 ? `?maxBitrate=${maxBitrate}` : ''}`
+  return `/api/audio/${id}${maxBitrate && maxBitrate > 0 ? `?maxBitrate=${maxBitrate}` : ''}${instQs ? `&${instQs}` : ''}`
 }
 
 /* ------------------------- IndexedDB helpers ------------------------- */

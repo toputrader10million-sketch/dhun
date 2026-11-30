@@ -5,8 +5,8 @@ import { persist } from 'zustand/middleware'
 export type AccentColor = 'rose' | 'amber' | 'violet' | 'emerald' | 'gold'
 export type PlaybackMode = 'iframe' | 'hifi'
 export type LyricsFontSize = 'sm' | 'md' | 'lg' | 'xl'
-/** Day 43 — UI language (English source / বাংলা) */
-export type AppLanguage = 'en' | 'bn'
+/** Day 43 — UI language (English source / বাংলা / हिन्दी — Q4.16 adds Hindi) */
+export type AppLanguage = 'en' | 'bn' | 'hi'
 
 /** Day 53 — how Dhun Pro was unlocked (the tier is free-for-now, so this is honest bookkeeping) */
 export type ProVia = 'instant' | 'loyalty' | 'feedback' | 'code'
@@ -216,6 +216,8 @@ interface SettingsState {
   setStorageAutoEvict: (v: boolean) => void
   setDataSaver: (v: boolean) => void
   setDataSaverFollowOs: (v: boolean) => void
+  /** Q4.18 — restore settings from a full backup (per-field validated/clamped). Returns the number of fields applied. */
+  restoreSettings: (p: Record<string, unknown>) => number
 }
 
 export const useSettings = create<SettingsState>()(
@@ -331,6 +333,104 @@ export const useSettings = create<SettingsState>()(
       setStorageAutoEvict: (storageAutoEvict) => set({ storageAutoEvict }),
       setDataSaver: (dataSaver) => set({ dataSaver }),
       setDataSaverFollowOs: (dataSaverFollowOs) => set({ dataSaverFollowOs }),
+      // Q4.18 — full-backup restore. Every field is validated + clamped the
+      // same way the setters do it; unknown/stale fields are ignored. Pro is
+      // restored only with a valid unlock record (it is free anyway — this is
+      // honest bookkeeping, not a wall).
+      restoreSettings: (p) => {
+        const patch: Record<string, unknown> = {}
+        let applied = 0
+        const num = (v: unknown, lo: number, hi: number, dflt: number) => {
+          const n = typeof v === 'number' && Number.isFinite(v) ? v : dflt
+          return Math.max(lo, Math.min(hi, n))
+        }
+        const bool = (v: unknown, dflt: boolean) =>
+          typeof v === 'boolean' ? v : dflt
+        if ('accent' in p && ['rose', 'amber', 'violet', 'emerald', 'gold'].includes(p.accent as string)) {
+          patch.accent = p.accent; applied++
+        }
+        if ('appTheme' in p && typeof p.appTheme === 'string' && p.appTheme.length <= 40) {
+          patch.appTheme = p.appTheme; applied++
+        }
+        if ('customAccent' in p && (p.customAccent === null || (typeof p.customAccent === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.customAccent)))) {
+          patch.customAccent = p.customAccent; applied++
+        }
+        if ('accentGradient' in p && (p.accentGradient === null || typeof p.accentGradient === 'object')) {
+          patch.accentGradient = p.accentGradient; applied++
+        }
+        if ('region' in p && typeof p.region === 'string' && /^[A-Za-z]{2}$/.test(p.region)) {
+          patch.region = p.region.toUpperCase(); applied++
+        }
+        if ('playbackMode' in p && (p.playbackMode === 'iframe' || p.playbackMode === 'hifi')) {
+          patch.playbackMode = p.playbackMode; applied++
+        }
+        if ('volume' in p) { patch.volume = num(p.volume, 0, 100, 80); applied++ }
+        if ('autoplayRadio' in p) { patch.autoplayRadio = bool(p.autoplayRadio, true); applied++ }
+        if ('gaplessPlayback' in p) { patch.gaplessPlayback = bool(p.gaplessPlayback, true); applied++ }
+        if ('crossfade' in p) { patch.crossfade = num(p.crossfade, 0, 12, 0); applied++ }
+        if ('autoOfflineFavorites' in p) { patch.autoOfflineFavorites = bool(p.autoOfflineFavorites, false); applied++ }
+        if ('maxBitrate' in p) { patch.maxBitrate = num(p.maxBitrate, 0, 320, 0); applied++ }
+        if ('showMiniArt' in p) { patch.showMiniArt = bool(p.showMiniArt, true); applied++ }
+        if ('lyricsKaraoke' in p) { patch.lyricsKaraoke = bool(p.lyricsKaraoke, false); applied++ }
+        if ('lyricsFontSize' in p && ['sm', 'md', 'lg', 'xl'].includes(p.lyricsFontSize as string)) {
+          patch.lyricsFontSize = p.lyricsFontSize; applied++
+        }
+        if ('autoMix' in p) { patch.autoMix = bool(p.autoMix, true); applied++ }
+        if ('smartDownloads' in p) { patch.smartDownloads = bool(p.smartDownloads, false); applied++ }
+        if ('smartWifiOnly' in p) { patch.smartWifiOnly = bool(p.smartWifiOnly, true); applied++ }
+        if ('smartLimit' in p) { patch.smartLimit = num(p.smartLimit, 5, 60, 20); applied++ }
+        if ('visualizer' in p && ['off', 'bars', 'wave', 'ring'].includes(p.visualizer as string)) {
+          patch.visualizer = p.visualizer; applied++
+        }
+        if ('desktopWidget' in p) { patch.desktopWidget = bool(p.desktopWidget, false); applied++ }
+        if ('language' in p && ['en', 'bn', 'hi'].includes(p.language as string)) {
+          patch.language = p.language; applied++
+        }
+        if ('storageAutoEvict' in p) { patch.storageAutoEvict = bool(p.storageAutoEvict, false); applied++ }
+        if ('dataSaver' in p) { patch.dataSaver = bool(p.dataSaver, false); applied++ }
+        if ('dataSaverFollowOs' in p) { patch.dataSaverFollowOs = bool(p.dataSaverFollowOs, true); applied++ }
+        if ('eqProfiles' in p && typeof p.eqProfiles === 'object' && p.eqProfiles !== null) {
+          const src = p.eqProfiles as Record<string, unknown>
+          const profiles: Record<string, { preset: string; gains: number[] }> = {}
+          let eqApplied = 0
+          for (const key of EQ_SOURCE_KEYS) {
+            const prof = src[key] as { preset?: unknown; gains?: unknown } | undefined
+            if (!prof || typeof prof !== 'object') continue
+            const preset =
+              typeof prof.preset === 'string' && prof.preset in EQ_PRESETS
+                ? (prof.preset as EqPreset)
+                : typeof prof.preset === 'string' && prof.preset === 'custom'
+                  ? 'custom'
+                  : 'flat'
+            const hasGains = Array.isArray(prof.gains) && prof.gains.length === 10
+            const gains = hasGains
+              ? (prof.gains as number[]).map((g) => num(g, -12, 12, 0))
+              : EQ_PRESETS[(preset === 'custom' ? 'flat' : preset) as Exclude<EqPreset, 'custom'>]
+            // A named preset with its stock gains stays named; anything else is custom.
+            const isNamedStock =
+              preset !== 'custom' && !hasGains
+                ? true
+                : preset !== 'custom' && hasGains && EQ_PRESETS[preset as Exclude<EqPreset, 'custom'>].every((g, i) => g === gains[i])
+            profiles[key] = {
+              preset: isNamedStock ? (preset as Exclude<EqPreset, 'custom'>) : 'custom',
+              gains,
+            }
+            eqApplied++
+          }
+          if (eqApplied > 0) {
+            patch.eqProfiles = profiles
+            applied++
+          }
+        }
+        if (p.premium === true && typeof p.proVia === 'string' && ['instant', 'loyalty', 'feedback', 'code'].includes(p.proVia as string)) {
+          patch.premium = true
+          patch.proVia = p.proVia
+          patch.proSince = typeof p.proSince === 'number' && Number.isFinite(p.proSince) ? p.proSince : Date.now()
+          applied++
+        }
+        if (applied > 0) set(patch as Partial<SettingsState>)
+        return applied
+      },
     }),
     {
       name: 'dhun-settings',
@@ -437,5 +537,45 @@ export function applyAccent(accent: AccentColor, customAccent?: string | null, a
       el.style.removeProperty(prop)
     }
     el.dataset.accent = accent
+  }
+}
+
+/**
+ * Q4.18 — backup-safe settings snapshot for the full-library export
+ * ("Export everything"). Mirrors restoreSettings() field-for-field, so a
+ * backup round-trip restores exactly what was exported.
+ */
+export function settingsBackup(): Record<string, unknown> {
+  const s = useSettings.getState()
+  return {
+    accent: s.accent,
+    appTheme: s.appTheme,
+    customAccent: s.customAccent,
+    accentGradient: s.accentGradient,
+    region: s.region,
+    playbackMode: s.playbackMode,
+    volume: s.volume,
+    autoplayRadio: s.autoplayRadio,
+    gaplessPlayback: s.gaplessPlayback,
+    crossfade: s.crossfade,
+    autoOfflineFavorites: s.autoOfflineFavorites,
+    maxBitrate: s.maxBitrate,
+    showMiniArt: s.showMiniArt,
+    premium: s.premium,
+    proVia: s.proVia,
+    proSince: s.proSince,
+    lyricsKaraoke: s.lyricsKaraoke,
+    lyricsFontSize: s.lyricsFontSize,
+    autoMix: s.autoMix,
+    smartDownloads: s.smartDownloads,
+    smartWifiOnly: s.smartWifiOnly,
+    smartLimit: s.smartLimit,
+    eqProfiles: s.eqProfiles,
+    visualizer: s.visualizer,
+    desktopWidget: s.desktopWidget,
+    language: s.language,
+    storageAutoEvict: s.storageAutoEvict,
+    dataSaver: s.dataSaver,
+    dataSaverFollowOs: s.dataSaverFollowOs,
   }
 }

@@ -87,6 +87,7 @@ export function ExploreView() {
   const jamendoKey = useKeys((s) => s.jamendoKey)
   const setJamendoKey = useKeys((s) => s.setJamendoKey)
   const region = useSettings((s) => s.region)
+  const language = useSettings((s) => s.language)
 
   // Day 21 — voice search: speak a song/artist/mood, it lands in the search box
   // and runs the same search pipeline. Locale follows the music region
@@ -191,7 +192,7 @@ export function ExploreView() {
       const res = await fetch('/api/ai/nl-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: text }),
+        body: JSON.stringify({ query: text, language }),
       })
       if (!res.ok) throw new Error(String(res.status))
       const plan = (await res.json()) as NlPlan

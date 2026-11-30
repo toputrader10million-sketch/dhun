@@ -12,6 +12,7 @@ import {
   type OfflineTrack,
 } from '@/lib/offline'
 import { clientResolveAudio } from '@/lib/client-resolve'
+import { useInstances } from '@/store/instances'
 import { findSmartMatches } from '@/lib/smart-match'
 import { effectiveMaxBitrate } from '@/lib/data-saver'
 import { useKeys } from '@/store/keys'
@@ -80,7 +81,9 @@ export const useOffline = create<OfflineStore>((set, get) => ({
       // Ranked alternatives for the Smart-Match retry chain (dead tracks happen).
       let fallbackMatches: Awaited<ReturnType<typeof findSmartMatches>> = []
       if (src === 'yt') {
-        const resolved = await clientResolveAudio(trackId, effectiveMaxBitrate())
+        // Q4.14 — user-registered custom gateways are raced first on the device
+        const customGateways = useInstances.getState().customPiped
+        const resolved = await clientResolveAudio(trackId, effectiveMaxBitrate(), customGateways)
         if (resolved) {
           urlOverride = `/api/audio/${trackId}?upstream=${encodeURIComponent(resolved.upstreamUrl)}&ct=${encodeURIComponent(resolved.mimeType)}`
         } else {

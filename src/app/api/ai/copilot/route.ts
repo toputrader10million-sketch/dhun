@@ -3,6 +3,7 @@ import { apiError } from '@/lib/api'
 import { ytMusicSearch } from '@/lib/ytmusic'
 import { cacheGet, cacheSet } from '@/lib/piped'
 import { withBreaker } from '@/lib/circuit-breaker'
+import { COPILOT_TOOLS, toolManifest, validateActions, type CopilotToolAction } from '@/lib/copilot-tools'
 import type { MusicItem } from '@/lib/types'
 
 export const runtime = 'nodejs'
@@ -23,6 +24,8 @@ interface CopilotContext {
   currentTrack?: { title?: string; artist?: string; source?: string }
   view?: string
   region?: string
+  /** Q4.16 — app UI language (en/bn/hi) steers replies when the message is ambiguous. */
+  language?: string
 }
 
 interface CopilotPlan {
@@ -31,6 +34,8 @@ interface CopilotPlan {
   searchQueries: string[]
   /** 2–4 short follow-up suggestions for chips. */
   chips: string[]
+  /** Q4.15 — validated tool actions the client executes (play/queue/theme/…). */
+  actions: CopilotToolAction[]
   source: 'ai' | 'rules'
 }
 
@@ -62,7 +67,30 @@ Dhun is a free PWA music platform (no login, no ads). Features the user may ask 
 - Handoff: Settings → "Continue on another device"; a resume toast appears automatically when another device sends you a queue.
 - Region: Settings → Music region affects charts/home feed and voice language.
 - Dhun Pro: a free comfort tier (no payment exists). Pro adds the theme engine beyond Midnight Rose/Mono Pro (incl. Imperial Gold), AI DJ Daily Mix playback, AI playlist builder, per-source EQ profiles, Wave/Ring visualizers and public share-links. Anyone can unlock it instantly free, or earn it: 25 plays across 3+ days mints a personal loyalty code, or sending feedback unlocks it as a thank-you. The Pro panel lives at the top of Settings with a usage dashboard. Core playback/search/playlists/lyrics/downloads stay free forever.
+- Custom gateways: Settings → Music network → Custom gateways — users can register their own free Piped/Audius gateways (tried first for streaming; stored locally only).
 Answer with practical steps, be brief, and never invent features that are not listed.`
+
+// Q4.15 — tool catalog injected into the planner prompt (plugin-friendly:
+// COPILOT_TOOLS is the single source; contributors extend it without touching
+// the planner itself).
+const TOOL_MANIFEST = toolManifest()
+
+function buildPlannerPrompt(): string {
+  return (
+    'You are Dhun Copilot, the friendly in-app assistant of the Dhun music app. ' +
+    APP_FACTS +
+    '\n\nTOOLS you may invoke — return them inside the "actions" array (max 1-2, only when the user clearly wants the effect):\n' +
+    TOOL_MANIFEST +
+    '\nAction rules: only a tool id from the list above; args must match the listed params; when the user asks to PLAY music prefer the play action AND include 1 searchQuery so playable rows render too; never invent tool ids. ' +
+    'Respond in the same language the user writes in (Bangla, English, Hindi…). ' +
+    'Return ONLY valid JSON (no markdown) shaped as: ' +
+    '{"reply": "<1-3 short sentences; concrete and actionable>", ' +
+    '"searchQueries": ["0-2 youtube music search queries — ONLY when the user asks to find/play/hear music"], ' +
+    '"actions": [{"tool": "<id>", "args": {…}}], ' +
+    '"chips": ["2-4 very short follow-up taps the user might want"]}. ' +
+    'If the user asks for music suggestions, include 1-2 searchQueries. Otherwise searchQueries must be [].'
+  )
+}
 
 /* ---------- LLM planner ---------- */
 
@@ -81,19 +109,12 @@ async function planWithLLM(
     }
     if (context.view) ctxLines.push(`User is on the ${context.view} tab`)
     if (context.region) ctxLines.push(`Music region: ${context.region}`)
+    if (context.language) ctxLines.push(`App UI language: ${context.language}`)
 
     const messages: ChatTurn[] = [
       {
         role: 'assistant',
-        content:
-          'You are Dhun Copilot, the friendly in-app assistant of the Dhun music app. ' +
-          APP_FACTS +
-          '\nRespond in the same language the user writes in (Bangla, English, Hindi…). ' +
-          'Return ONLY valid JSON (no markdown) shaped as: ' +
-          '{"reply": "<1-3 short sentences; concrete and actionable>", ' +
-          '"searchQueries": ["0-2 youtube music search queries — ONLY when the user asks to find/play/hear music"], ' +
-          '"chips": ["2-4 very short follow-up taps the user might want"]}. ' +
-          'If the user asks for music suggestions, include 1-2 searchQueries. Otherwise searchQueries must be [].',
+        content: buildPlannerPrompt(),
       },
       ...(ctxLines.length > 0
         ? [{ role: 'assistant' as const, content: `Context: ${ctxLines.join('; ')}` }]
@@ -120,6 +141,7 @@ async function planWithLLM(
       searchQueries: (parsed.searchQueries ?? [])
         .filter((q) => typeof q === 'string' && q.trim())
         .slice(0, 2),
+      actions: validateActions(parsed.actions),
       chips: (parsed.chips ?? []).filter((c) => typeof c === 'string' && c.trim()).slice(0, 4),
     }
   } catch {
@@ -140,26 +162,43 @@ function planWithRules(message: string): CopilotPlan {
         'Audius and Hi-Fi tracks download reliably; YouTube downloads depend on the network and may be blocked. ' +
         'Manage everything in Settings → Offline downloads.',
       searchQueries: [],
+      actions: [],
       chips,
       source: 'rules',
     }
   }
   if (/theme|dark|light|accent|color|appearance/.test(q)) {
+    // Q4.15 — rules can act too: a named theme request applies instantly.
+    const themeActions: CopilotToolAction[] = []
+    const themeMatch = q.match(/aurora|sunset|forest|neon[- ]?night|mono[- ]?pro|imperial[- ]?gold|midnight[- ]?rose/)
+    if (themeMatch) {
+      const theme = themeMatch[0].replace(/ /g, '-')
+      if (COPILOT_TOOLS.some((t) => t.id === 'theme')) {
+        themeActions.push({ tool: 'theme', args: { theme } })
+      }
+    }
     return {
       reply:
         'Settings → Themes has six curated looks (Aurora, Sunset, Forest, Neon Night, Mono Pro…). ' +
         'Below that, Accent color and Gradient presets restyle the whole app instantly — themes and accents combine freely.',
       searchQueries: [],
+      actions: themeActions,
       chips,
       source: 'rules',
     }
   }
   if (/sleep|timer|night|fade/.test(q)) {
+    const sleepActions: CopilotToolAction[] = []
+    const minMatch = q.match(/(\d{1,3})\s*(min|minute|m\b)/)
+    if (minMatch) {
+      sleepActions.push({ tool: 'sleep', args: { minutes: Number(minMatch[1]) } })
+    }
     return {
       reply:
         'Open Now Playing and tap the timer icon. You get presets, custom minutes, "stop after this track", ' +
         'and a 5-second volume fade so the music never cuts abruptly.',
       searchQueries: [],
+      actions: sleepActions,
       chips,
       source: 'rules',
     }
@@ -170,6 +209,7 @@ function planWithRules(message: string): CopilotPlan {
         'Press ? for the full list: space play/pause, ←/→ seek, N next track, P previous, M mute. ' +
         'The button "Keyboard shortcuts" in the sidebar opens the same dialog.',
       searchQueries: [],
+      actions: [],
       chips,
       source: 'rules',
     }
@@ -180,6 +220,7 @@ function planWithRules(message: string): CopilotPlan {
         'I can pull up music for you right here — try "play something Bangla" or a mood like workout / lofi. ' +
         'For a deeper dive: Home → Daily Mix (personal), Library → AI playlist (prompt-based), and Now Playing → Smart radio (mood/era).',
       searchQueries: ['popular songs'],
+      actions: [],
       chips,
       source: 'rules',
     }
@@ -190,6 +231,7 @@ function planWithRules(message: string): CopilotPlan {
         'Settings → Audio engine lets you try Hi-Fi direct streaming (real audio, no video) when the network allows. ' +
         'The same panel has gapless playback and crossfade controls.',
       searchQueries: [],
+      actions: [],
       chips,
       source: 'rules',
     }
@@ -199,6 +241,7 @@ function planWithRules(message: string): CopilotPlan {
       "I'm Dhun Copilot — I can find music, explain any feature, and point you to the right setting. " +
       'Ask me for a mood ("focus study songs"), a language ("bangla romantic"), or help like "how do downloads work".',
     searchQueries: [],
+    actions: [],
     chips,
     source: 'rules',
   }
@@ -256,7 +299,7 @@ export async function POST(req: NextRequest) {
     // Cache key: exact question + immediate conversational context.
     const lastUser = [...history].reverse().find((t) => t.role === 'user')?.content ?? ''
     const cacheKey = `copilot:${message.toLowerCase()}:${lastUser.toLowerCase().slice(0, 80)}:${context.currentTrack?.title ?? ''}:${context.region ?? ''}`
-    const cached = cacheGet<{ reply: string; searchQueries: string[]; chips: string[]; source: 'ai' | 'rules'; tracks: MusicItem[] }>(cacheKey)
+    const cached = cacheGet<{ reply: string; searchQueries: string[]; actions: CopilotToolAction[]; chips: string[]; source: 'ai' | 'rules'; tracks: MusicItem[] }>(cacheKey)
     if (cached) return NextResponse.json(cached)
 
     const llm = await planWithLLM(message, history, context)

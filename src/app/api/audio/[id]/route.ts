@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { apiError } from '@/lib/api'
 import { pickAudioStream, proxyMediaResponse, resolveStreams } from '@/lib/streams'
+import { decodeInstancesParam } from '@/lib/instance-registry'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -68,7 +69,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   try {
-    const resolved = await resolveStreams(id)
+    // Q4.14 — user-registered custom gateways (validated, capped) are raced first
+    const customFirst = decodeInstancesParam(req.nextUrl.searchParams.get('inst'))
+      .filter((i) => i.kind === 'piped')
+      .map((i) => i.url)
+    const resolved = await resolveStreams(id, 3, customFirst)
 
     const maxBitrateRaw = req.nextUrl.searchParams.get('maxBitrate')
     const maxBitrate = maxBitrateRaw ? parseFloat(maxBitrateRaw) : null

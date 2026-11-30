@@ -9,6 +9,8 @@ import { TrackRow } from '@/components/track-row'
 import { usePlayer } from '@/store/player'
 import { useUi } from '@/store/ui'
 import { useSettings } from '@/store/settings'
+import { executeToolActions, type ToolResult } from '@/components/copilot/tool-executor'
+import type { CopilotToolAction } from '@/lib/copilot-tools'
 import type { MusicItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -18,17 +20,19 @@ interface ChatMsg {
   tracks?: MusicItem[]
   chips?: string[]
   source?: 'ai' | 'rules'
+  /** Q4.15 — tool execution results rendered under the message. */
+  toolResults?: ToolResult[]
 }
 
 const GREETING: ChatMsg = {
   role: 'assistant',
   text:
-    "Hi! I'm Dhun Copilot. I can find music for any mood or language, and explain how anything in the app works. What are you in the mood for?",
+    "Hi! I'm Dhun Copilot. I can find music for any mood or language, explain how anything in the app works, and even act for you — switch a theme, queue a song, set the sleep timer. What are you in the mood for?",
   chips: [
     'Suggest a workout mix',
     'Play something Bangla',
-    'How do offline downloads work?',
-    'What themes are available?',
+    'Match music to my weather',
+    'Switch to the Aurora theme',
   ],
 }
 
@@ -55,6 +59,7 @@ export function CopilotDock() {
   const current = usePlayer((s) => s.queue[s.index])
   const view = useUi((s) => s.view)
   const region = useSettings((s) => s.region)
+  const language = useSettings((s) => s.language)
 
   // Keep the latest message in view while chatting
   useEffect(() => {
@@ -82,6 +87,7 @@ export function CopilotDock() {
             currentTrack: current ? { title: current.title, artist: current.artist, source: current.source } : undefined,
             view,
             region,
+            language,
           },
         }),
       })
@@ -91,7 +97,12 @@ export function CopilotDock() {
         tracks?: MusicItem[]
         chips?: string[]
         source?: 'ai' | 'rules'
+        actions?: CopilotToolAction[]
       }
+      // Q4.15 — execute the plan's validated tool actions against live stores
+      const toolResults = Array.isArray(data.actions) && data.actions.length > 0
+        ? await executeToolActions(data.actions)
+        : []
       setMessages((prev) => [
         ...prev,
         {
@@ -100,6 +111,7 @@ export function CopilotDock() {
           tracks: Array.isArray(data.tracks) ? data.tracks : [],
           chips: Array.isArray(data.chips) ? data.chips : [],
           source: data.source,
+          ...(toolResults.length > 0 ? { toolResults } : {}),
         },
       ])
     } catch {
@@ -181,6 +193,26 @@ export function CopilotDock() {
                         <TrackRow key={`${it.id}-${ti}`} item={it} index={ti} context={m.tracks} />
                       ))}
                     </div>
+                  )}
+
+                  {/* Q4.15 — executed skill results */}
+                  {m.toolResults && m.toolResults.length > 0 && (
+                    <ul className="w-full max-w-[85%] space-y-1 rounded-2xl border bg-card/60 p-2" data-testid="copilot-tool-results">
+                      {m.toolResults.map((r, ri) => (
+                        <li key={ri} className="flex items-center gap-2 text-xs">
+                          <span
+                            className={cn(
+                              'flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold',
+                              r.ok ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'
+                            )}
+                            aria-hidden
+                          >
+                            {r.ok ? '✓' : '!'}
+                          </span>
+                          <span className="text-muted-foreground">{r.label}</span>
+                        </li>
+                      ))}
+                    </ul>
                   )}
 
                   {/* follow-up chips */}

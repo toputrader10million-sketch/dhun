@@ -47,6 +47,23 @@ interface PipedStreams {
 
 const RACE_TIMEOUT_MS = 7000
 
+/**
+ * Q4.14 — user-registered custom gateways are raced FIRST (they are the ones
+ * the user chose to trust), then the built-in fleet. Deduped, order-preserving.
+ */
+function mergeInstances(custom?: string[]): string[] {
+  if (!custom || custom.length === 0) return CLIENT_INSTANCES
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const base of [...custom, ...CLIENT_INSTANCES]) {
+    if (!seen.has(base)) {
+      seen.add(base)
+      out.push(base)
+    }
+  }
+  return out
+}
+
 function isM4a(mimeType: string): boolean {
   return /mp4a|m4a|audio\/mp4/i.test(mimeType)
 }
@@ -90,10 +107,16 @@ async function tryInstance(base: string, id: string, maxBitrate = 0): Promise<Cl
  * Race every known Piped instance from the user's device.
  * Resolves with the best stream or null (never throws).
  */
-export async function clientResolveAudio(id: string, maxBitrate = 0): Promise<ClientResolved | null> {
+export async function clientResolveAudio(
+  id: string,
+  maxBitrate = 0,
+  customInstances?: string[]
+): Promise<ClientResolved | null> {
   if (typeof window === 'undefined') return null
   try {
-    const results = await Promise.allSettled(CLIENT_INSTANCES.map((base) => tryInstance(base, id, maxBitrate)))
+    const results = await Promise.allSettled(
+      mergeInstances(customInstances).map((base) => tryInstance(base, id, maxBitrate))
+    )
     const wins = results
       .filter((r): r is PromiseFulfilledResult<ClientResolved> => r.status === 'fulfilled')
       .map((r) => r.value)

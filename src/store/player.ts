@@ -15,6 +15,7 @@ import {
 import { useSettings, eqGainsFor } from './settings'
 import { useOffline } from './offline'
 import { useKeys } from './keys'
+import { customInstancesParam } from './instances'
 import { audioUrlFor, touchOfflinePlayed } from '@/lib/offline'
 import { isDataSaverActive, effectiveMaxBitrate } from '@/lib/data-saver'
 import { isIOSDevice } from '@/lib/network'
@@ -86,12 +87,17 @@ function resolveAudioUrl(item: MusicItem): string | null {
     const u = offline.urlFor(item.id)
     if (u) return u
   }
-  if (item.source === 'au') return `/api/audius/stream/${item.id}`
+  // Q4.14 — custom gateways travel with stream resolution requests
+  const instParam = customInstancesParam()
+  const instQs = instParam ? `?inst=${encodeURIComponent(instParam)}` : ''
+  if (item.source === 'au') return `/api/audius/stream/${item.id}${instQs}`
   if (item.source === 'jm') {
     const key = useKeys.getState().jamendoKey
     return `/api/jamendo/stream/${item.id}${key ? `?key=${encodeURIComponent(key)}` : ''}`
   }
-  if (useSettings.getState().playbackMode === 'hifi') return `/api/audio/${item.id}`
+  if (useSettings.getState().playbackMode === 'hifi') {
+    return `/api/audio/${item.id}${instQs}`
+  }
   return null
 }
 

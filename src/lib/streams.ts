@@ -79,7 +79,17 @@ async function tryInstance(base: string, id: string): Promise<ResolvedStreams> {
   }
 }
 
-export async function resolveStreams(id: string, maxInstances = 3): Promise<ResolvedStreams> {
+/**
+ * Resolve audio streams for `id`.
+ * Q4.14 — `customFirst` (user-registered gateways, server-validated) are
+ * raced before the built-in fleet; the resolution order for the built-in
+ * fleet still rotates from the last healthy instance.
+ */
+export async function resolveStreams(
+  id: string,
+  maxInstances = 3,
+  customFirst?: string[]
+): Promise<ResolvedStreams> {
   const cached = streamCache.get(id)
   if (cached && cached.expires > Date.now()) return cached.data
 
@@ -91,8 +101,12 @@ export async function resolveStreams(id: string, maxInstances = 3): Promise<Reso
     // Rotate through instances starting from the last healthy one; race in parallel.
     const start = PIPED_INSTANCES[preferredInstance] ? preferredInstance : 0
     const order: string[] = []
+    for (const base of customFirst ?? []) {
+      if (!order.includes(base)) order.push(base)
+    }
     for (let i = 0; i < Math.min(maxInstances, PIPED_INSTANCES.length); i++) {
-      order.push(PIPED_INSTANCES[(start + i) % PIPED_INSTANCES.length])
+      const base = PIPED_INSTANCES[(start + i) % PIPED_INSTANCES.length]
+      if (!order.includes(base)) order.push(base)
     }
 
     const results = await Promise.allSettled(order.map((base) => tryInstance(base, id)))

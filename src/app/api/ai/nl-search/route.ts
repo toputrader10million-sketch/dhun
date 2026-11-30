@@ -92,10 +92,15 @@ function planWithRules(rawQuery: string): NlPlan {
 
 /* ---------- LLM planner (z-ai-web-dev-sdk, backend only) ---------- */
 
-async function planWithLLM(rawQuery: string): Promise<NlPlan | null> {
+async function planWithLLM(rawQuery: string, uiLanguage?: string): Promise<NlPlan | null> {
   try {
     const { default: ZAI } = await import('z-ai-web-dev-sdk')
     const zai = await ZAI.create()
+    // Q4.16 — AI-prose localization hook: the app's UI language steers the
+    // interpretation line when the user's message language is ambiguous.
+    const langHint = uiLanguage
+      ? ` The app UI language is ${uiLanguage} — write the interpretation line in the user's language, or ${uiLanguage} when ambiguous.`
+      : ''
     const completion = await withBreaker(
       'llm',
       () =>
@@ -105,7 +110,8 @@ async function planWithLLM(rawQuery: string): Promise<NlPlan | null> {
               role: 'assistant',
               content:
                 'You are the search planner for Dhun, a music app. The user describes music in natural language ' +
-                '(any language: Bangla, English, Hindi…). Return ONLY valid JSON (no markdown) shaped as: ' +
+                '(any language: Bangla, English, Hindi…).' + langHint +
+                ' Return ONLY valid JSON (no markdown) shaped as: ' +
                 '{"interpretation": "<one short line in the user\'s language summarizing what they want>", ' +
                 '"queries": ["1-3 youtube music search queries, mixing artist/genre/mood keywords", ...], ' +
                 '"chips": ["3-5 short mood/genre tags like romantic, lofi, 90s"]}. ' +
@@ -136,19 +142,20 @@ async function planWithLLM(rawQuery: string): Promise<NlPlan | null> {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { query?: string }
+    const body = (await req.json()) as { query?: string; language?: string }
     const query = (body.query ?? '').trim()
     if (!query) {
       return apiError('Missing "query"', { status: 400 })
     }
+    const language = typeof body.language === 'string' && body.language.length <= 10 ? body.language : undefined
 
-    const cacheKey = `nl-search:${query.toLowerCase()}`
+    const cacheKey = `nl-search:${query.toLowerCase()}:${language ?? ''}`
     const cached = cacheGet<NlPlan>(cacheKey)
     if (cached) return NextResponse.json(cached)
 
     // LLM first (better multilingual understanding); rules planner as the
     // guaranteed fallback so the feature degrades gracefully offline.
-    const plan = (await planWithLLM(query)) ?? planWithRules(query)
+    const plan = (await planWithLLM(query, language)) ?? planWithRules(query)
 
     cacheSet(cacheKey, plan, TTL)
     return NextResponse.json(plan)

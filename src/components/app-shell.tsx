@@ -237,9 +237,9 @@ export function AppShell() {
     }
   }, [])
 
-  // Day 43 — sync <html lang> for screen readers + font shaping
+  // Day 43 / Q4.16 — sync <html lang> for screen readers + font shaping
   useEffect(() => {
-    document.documentElement.lang = language === 'bn' ? 'bn' : 'en'
+    document.documentElement.lang = language
   }, [language])
 
   // Day 45 — PWA entry points: manifest shortcuts (/?view=…), share target
