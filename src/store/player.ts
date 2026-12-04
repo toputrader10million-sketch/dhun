@@ -22,6 +22,7 @@ import { isIOSDevice } from '@/lib/network'
 import { useCast } from '@/lib/cast'
 import { useSleepTimer } from '@/lib/sleep-timer'
 import { trackPlay } from '@/lib/usage-stats'
+import { withUndo } from '@/lib/undo'
 import type { AudioStream } from '@/lib/types'
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -49,6 +50,8 @@ interface PlayerState {
   /** Reorder the queue: move the track at absolute index `from` to `to` (splice semantics). */
   moveInQueue: (from: number, to: number) => void
   clearQueue: () => void
+  /** Q5.20 — restore an exact queue snapshot (Undo). No playback side effects. */
+  restoreQueueState: (queue: QueuedTrack[], index: number) => void
   togglePlay: () => void
   next: () => void
   prev: () => void
@@ -615,12 +618,23 @@ export const usePlayer = create<PlayerState>()(
         },
 
         removeFromQueue: (i) => {
+          // Q5.20 — capture the exact snapshot BEFORE mutating so Undo
+          // restores the queue and the playhead, not "an item somewhere".
+          const snap = { queue: get().queue.slice(), index: get().index }
+          const removed = snap.queue[i]
           set((s) => {
             const queue = s.queue.filter((_, idx) => idx !== i)
             let index = s.index
             if (i < s.index) index -= 1
             return { queue, index: Math.min(index, queue.length - 1) }
           })
+          if (removed) {
+            withUndo({
+              message: 'Removed from queue',
+              description: removed.title.slice(0, 50),
+              undo: () => usePlayer.getState().restoreQueueState(snap.queue, snap.index),
+            })
+          }
         },
 
         moveInQueue: (from, to) => {
@@ -642,6 +656,9 @@ export const usePlayer = create<PlayerState>()(
         },
 
         clearQueue: () => {
+          // Q5.20 — the stopped session is honestly gone (engines stopped),
+          // but the LIST comes back on Undo so nothing is lost by accident.
+          const snap = { queue: get().queue.slice(), index: get().index }
           if (useCast.getState().connected) useCast.getState().actions.stopCast()
           youtubeEngine.stop()
           hifiEngine.stop()
@@ -656,6 +673,21 @@ export const usePlayer = create<PlayerState>()(
             hiResArt: null,
             embedMode: false,
           })
+          if (snap.queue.length > 0) {
+            withUndo({
+              message:
+                snap.queue.length === 1
+                  ? 'Queue cleared'
+                  : `Queue cleared — ${snap.queue.length} tracks`,
+              undo: () => usePlayer.getState().restoreQueueState(snap.queue, snap.index),
+            })
+          }
+        },
+
+        restoreQueueState: (queue, index) => {
+          // Undo only — restores the list and the playhead; playback stays
+          // stopped until the user presses play (honest, no surprises).
+          set({ queue, index })
         },
 
         castCurrent: async () => {

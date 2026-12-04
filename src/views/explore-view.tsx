@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, KeyRound, ListMusic, Loader2, Mic, Search, Users, Disc3, Library, Youtube, AudioWaveform, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, KeyRound, ListMusic, Loader2, Mic, Search, Users, Disc3, Library, Youtube, AudioWaveform, Sparkles, X, Clock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
 import { TrackRow, TrackImage } from '@/components/track-row'
@@ -17,6 +17,7 @@ import type { MusicItem, SearchFilter, SearchResponse, TrackSource } from '@/lib
 import { SEARCH_FILTERS } from '@/lib/types'
 import { usePlayer } from '@/store/player'
 import { useUi } from '@/store/ui'
+import { useSearches } from '@/store/searches'
 import { useT } from '@/lib/i18n'
 import { useKeys } from '@/store/keys'
 import { reportDegraded } from '@/store/degraded'
@@ -83,6 +84,11 @@ export function ExploreView() {
   const inputRef = useRef<HTMLInputElement>(null)
   const searchSeed = useUi((s) => s.searchSeed)
   const clearSearchSeed = useUi((s) => s.clearSearchSeed)
+  // Q5.23 — recent searches (local-only, max 8)
+  const recentSearches = useSearches((s) => s.items)
+  const pushSearch = useSearches((s) => s.push)
+  const removeSearch = useSearches((s) => s.remove)
+  const clearSearches = useSearches((s) => s.clear)
   const playItem = usePlayer((s) => s.playItem)
   const jamendoKey = useKeys((s) => s.jamendoKey)
   const setJamendoKey = useKeys((s) => s.setJamendoKey)
@@ -97,6 +103,7 @@ export function ExploreView() {
     locale: voiceLocale,
     onFinal: (text) => {
       setQuery(text)
+      pushSearch(text)
       runSearch(text, filter)
       toast.success('Voice search', { description: text })
     },
@@ -286,6 +293,7 @@ export function ExploreView() {
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               setShowSuggestions(false)
+              pushSearch(query.trim())
               runSearch(query.trim(), filter)
             }
           }}
@@ -350,6 +358,7 @@ export function ExploreView() {
                 className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-left hover:bg-accent"
                 onMouseDown={() => {
                   setQuery(s)
+                  pushSearch(s)
                   runSearch(s, filter)
                 }}
               >
@@ -359,6 +368,43 @@ export function ExploreView() {
           </div>
         )}
       </div>
+
+      {/* Q5.23 — recent searches: instant replay of what you actually looked for */}
+      {query.trim().length === 0 && recentSearches.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-1.5">
+          <Clock className="mr-0.5 h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+          {recentSearches.map((rq) => (
+            <span
+              key={rq}
+              className="group inline-flex items-center overflow-hidden rounded-full border bg-accent/40 transition-[background-color] hover:bg-accent"
+            >
+              <button
+                onClick={() => {
+                  setQuery(rq)
+                  runSearch(rq, filter)
+                }}
+                className="max-w-[220px] truncate px-3 py-1 text-xs font-medium"
+                aria-label={`${t('Search for')} ${rq}`}
+              >
+                {rq}
+              </button>
+              <button
+                onClick={() => removeSearch(rq)}
+                className="px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:text-destructive"
+                aria-label={`${t('Remove')}: ${rq}`}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <button
+            onClick={clearSearches}
+            className="ml-1 rounded-full px-2 py-1 text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            {t('Clear all')}
+          </button>
+        </div>
+      )}
 
       {detail ? (
         <>
@@ -626,6 +672,15 @@ export function ExploreView() {
                 <Skeleton key={i} className="h-14 rounded-xl" />
               ))}
             </div>
+          )}
+
+          {/* Q5.23 — honest result count once a search has landed */}
+          {results && !loading && query.trim().length >= 2 && (
+            <p className="dhun-fade-slim mb-2 px-2 text-xs text-muted-foreground tabular-nums">
+              {results.items.length > 0
+                ? t('{0} results for "{1}"', [String(results.items.length), query.trim()])
+                : null}
+            </p>
           )}
 
           {results && results.items.length === 0 && !loading && (

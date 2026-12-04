@@ -11,8 +11,11 @@ import { MiniPlayer } from '@/components/player/mini-player'
 import { NowPlaying } from '@/components/player/now-playing'
 import { VideoBubble } from '@/components/player/video-bubble'
 import { useShortcutsDialog } from '@/components/shortcuts-dialog'
+import { usePalette } from '@/store/palette'
 // Day 47 — below-fold dialog chrome is code-split out of the first-load bundle
 const ShortcutsDialog = dynamic(() => import('@/components/shortcuts-dialog').then((m) => m.ShortcutsDialog), { ssr: false })
+// Q5.19 — the command palette ships its own code, keep it out of the first paint
+const CommandPalette = dynamic(() => import('@/components/command-palette').then((m) => m.CommandPalette), { ssr: false })
 import { CopilotDock } from '@/components/copilot/copilot-dock'
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts'
 import { HomeView } from '@/views/home-view'
@@ -121,6 +124,26 @@ function ShortcutsButton() {
       aria-label={t('Keyboard shortcuts')}
     >
       <Keyboard className="h-3.5 w-3.5" aria-hidden="true" /> {t('Keyboard shortcuts')}
+    </button>
+  )
+}
+
+/** Q5.19 — desktop launcher for the command palette (⌘/Ctrl+K). */
+function PaletteButton() {
+  const t = useT()
+  const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent)
+  return (
+    <button
+      onClick={() => usePalette.getState().setOpen(true)}
+      className="mb-2 flex w-[calc(100%-1.5rem)] items-center gap-2.5 rounded-xl border bg-accent/40 px-3 py-2 text-sm text-muted-foreground transition-[background-color,transform] hover:bg-accent/70 hover:text-foreground active:scale-[0.98]"
+      aria-haspopup="dialog"
+      aria-label={t('Command palette')}
+    >
+      <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="flex-1 truncate text-left">{t('Quick find…')}</span>
+      <kbd className="rounded-md border bg-muted px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground">
+        {isMac ? '⌘K' : 'Ctrl K'}
+      </kbd>
     </button>
   )
 }
@@ -322,6 +345,7 @@ export function AppShell() {
               </span>
             </span>
           </button>
+          <PaletteButton />
           <nav className="flex flex-col gap-1" aria-label={t('Main navigation')}>
             {NAV.map((n) => {
               const active = view === n.id
@@ -464,6 +488,8 @@ export function AppShell() {
 
         {/* Keyboard shortcuts help dialog */}
         <ShortcutsDialog />
+        {/* Q5.19 — command palette (⌘/Ctrl+K) */}
+        <CommandPalette />
 
         {/* Dhun Copilot — AI assistant dock (Day 22) */}
         <CopilotDock />

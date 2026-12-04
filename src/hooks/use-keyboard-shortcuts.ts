@@ -12,6 +12,7 @@
  *  S                shuffle toggle
  *  R                repeat mode cycle (off -> all -> one)
  *  /                jump to the search view
+ *  Ctrl/⌘+K         command palette (works while typing too)
  *  ?                open the keyboard shortcuts help dialog
  *
  * Guards:
@@ -29,6 +30,7 @@ import { usePlayer } from '@/store/player'
 import { useSettings } from '@/store/settings'
 import { useUi } from '@/store/ui'
 import { useShortcutsDialog } from '@/components/shortcuts-dialog'
+import { usePalette } from '@/store/palette'
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
@@ -47,6 +49,13 @@ function insideDialog(target: EventTarget | null): boolean {
 export function useKeyboardShortcuts() {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      // 0) Q5.19 — command palette: ⌘K / Ctrl+K works EVERYWHERE, including
+      //    while typing in the search box (that is the point of a palette).
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault()
+        usePalette.getState().toggle()
+        return
+      }
       // 1) Never intercept browser/editor shortcuts built on Ctrl, Cmd or Alt.
       //    (Shift stays allowed — Shift+Arrow skips tracks.)
       if (e.ctrlKey || e.metaKey || e.altKey) return

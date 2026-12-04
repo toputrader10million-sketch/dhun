@@ -32,6 +32,7 @@ interface ShortcutRow {
 }
 
 const SHORTCUTS: ShortcutRow[] = [
+  { keys: ['⌘', 'K'], action: 'Command palette — search, jump, run actions' },
   { keys: ['Space'], action: 'Play / pause' },
   { keys: ['→'], action: 'Seek forward 10 seconds' },
   { keys: ['←'], action: 'Seek back 10 seconds' },

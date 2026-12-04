@@ -27,6 +27,7 @@ import {
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
 import { Slider } from '@/components/ui/slider'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -73,6 +74,34 @@ function engineSetVolume(percent: number, hifiActive: boolean) {
 }
 
 const SLEEP_PRESETS = [15, 30, 45, 60]
+
+/**
+ * Q5.24 — hover affordance on icon-only transport controls: the label plus
+ * its keyboard shortcut (matches the shortcuts help dialog exactly).
+ */
+function HintTip({
+  label,
+  hint,
+  children,
+}: {
+  label: string
+  hint?: string
+  children: React.ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent className="text-xs font-medium" aria-hidden="true">
+        {label}
+        {hint ? (
+          <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded border border-primary-foreground/30 px-1 text-[10px] leading-none">
+            {hint}
+          </span>
+        ) : null}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
 
 /**
  * Sleep timer pro (Day 11): presets + custom minutes, "stop after this track"
@@ -401,6 +430,7 @@ export function NowPlaying() {
   const castCurrent = usePlayer((s) => s.castCurrent)
   const stopCast = useCast((s) => s.actions.stopCast)
   const moveInQueue = usePlayer((s) => s.moveInQueue)
+  const clearQueue = usePlayer((s) => s.clearQueue)
   // Queue reorder drag state (absolute queue indices)
   const dragFromRef = useRef<number | null>(null)
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null)
@@ -647,58 +677,68 @@ export function NowPlaying() {
 
           {/* controls */}
           <div className="mt-3 flex items-center justify-center gap-3 px-6" aria-label="Playback controls">
-            <button
-              onClick={toggleShuffle}
-              className={cn(
-                'inline-flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,transform] duration-150 hover:bg-accent active:scale-90',
-                shuffle && 'text-primary'
-              )}
-              aria-label={t('Toggle shuffle')}
-            >
-              <Shuffle className="h-5 w-5" />
-            </button>
-            <button
-              onClick={prev}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,transform] duration-150 hover:bg-accent active:scale-90"
-              aria-label="Previous track"
-            >
-              <SkipBack className="h-6 w-6 fill-current" />
-            </button>
-            <button
-              onClick={togglePlay}
-              className={cn(
-                'rounded-full bg-primary text-primary-foreground p-4 shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform',
-                isPlaying && 'dhun-pulse-glow'
-              )}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
-            >
-              {isPlaying ? (
-                <Pause className="h-7 w-7 fill-current" />
-              ) : (
-                <Play className="h-7 w-7 fill-current ml-0.5" />
-              )}
-            </button>
-            <button
-              onClick={next}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,transform] duration-150 hover:bg-accent active:scale-90"
-              aria-label="Next track"
-            >
-              <SkipForward className="h-6 w-6 fill-current" />
-            </button>
-            <button
-              onClick={cycleRepeat}
-              className={cn(
-                'inline-flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,transform] duration-150 hover:bg-accent active:scale-90',
-                repeat !== 'off' && 'text-primary'
-              )}
-              aria-label={`Repeat mode: ${repeat}`}
-            >
-              {repeat === 'one' ? (
-                <Repeat1 className="h-5 w-5" />
-              ) : (
-                <Repeat className="h-5 w-5" />
-              )}
-            </button>
+            <HintTip label={t('Toggle shuffle')} hint="S">
+              <button
+                onClick={toggleShuffle}
+                className={cn(
+                  'inline-flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,transform] duration-150 hover:bg-accent active:scale-90',
+                  shuffle && 'text-primary'
+                )}
+                aria-label={t('Toggle shuffle')}
+              >
+                <Shuffle className="h-5 w-5" />
+              </button>
+            </HintTip>
+            <HintTip label={t('Previous track')} hint="J">
+              <button
+                onClick={prev}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,transform] duration-150 hover:bg-accent active:scale-90"
+                aria-label="Previous track"
+              >
+                <SkipBack className="h-6 w-6 fill-current" />
+              </button>
+            </HintTip>
+            <HintTip label={isPlaying ? 'Pause' : 'Play'} hint="Space">
+              <button
+                onClick={togglePlay}
+                className={cn(
+                  'rounded-full bg-primary text-primary-foreground p-4 shadow-lg shadow-primary/30 hover:scale-105 active:scale-95 transition-transform',
+                  isPlaying && 'dhun-pulse-glow'
+                )}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+              >
+                {isPlaying ? (
+                  <Pause className="h-7 w-7 fill-current" />
+                ) : (
+                  <Play className="h-7 w-7 fill-current ml-0.5" />
+                )}
+              </button>
+            </HintTip>
+            <HintTip label={t('Next track')} hint="L">
+              <button
+                onClick={next}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,transform] duration-150 hover:bg-accent active:scale-90"
+                aria-label="Next track"
+              >
+                <SkipForward className="h-6 w-6 fill-current" />
+              </button>
+            </HintTip>
+            <HintTip label={`Repeat mode: ${repeat}`} hint="R">
+              <button
+                onClick={cycleRepeat}
+                className={cn(
+                  'inline-flex h-11 w-11 items-center justify-center rounded-full transition-[background-color,transform] duration-150 hover:bg-accent active:scale-90',
+                  repeat !== 'off' && 'text-primary'
+                )}
+                aria-label={`Repeat mode: ${repeat}`}
+              >
+                {repeat === 'one' ? (
+                  <Repeat1 className="h-5 w-5" />
+                ) : (
+                  <Repeat className="h-5 w-5" />
+                )}
+              </button>
+            </HintTip>
           </div>
 
           {/* radio — smart radio (Day 17): mood/era-driven queue or seed-based */}
@@ -768,64 +808,90 @@ export function NowPlaying() {
                 <LyricsPanel key={`${current.id}-${current.duration}`} item={current} />
               </TabsContent>
               <TabsContent value="queue" className="flex-1 min-h-0 mt-3">
-                <div className="h-full overflow-y-auto dhun-scroll">
-                  {upNext.length === 0 ? (
-                    <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-                      <ListMusic className="h-6 w-6 text-muted-foreground" />
-                      <p className="text-sm text-muted-foreground">
-                        Queue is empty. Play a song, then tap “Start radio” to keep the music going.
+                <div className="h-full flex flex-col">
+                  {/* Q5.21 — queue stats + clear all (undoable via the store) */}
+                  {upNext.length > 0 && (
+                    <div className="flex items-center justify-between px-2 pb-2">
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {(() => {
+                          const totalSec = upNext.reduce((acc, tr) => acc + (tr.duration || 0), 0)
+                          const mins = Math.round(totalSec / 60)
+                          const count = upNext.length
+                          const label =
+                            mins >= 1
+                              ? t('{0} in queue · ~{1} min', [String(count), String(mins)])
+                              : t('{0} in queue', [String(count)])
+                          return label
+                        })()}
                       </p>
+                      <button
+                        onClick={() => clearQueue()}
+                        className="rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground transition-[background-color,color] hover:bg-destructive/10 hover:text-destructive"
+                        aria-label={t('Clear queue')}
+                      >
+                        {t('Clear all')}
+                      </button>
                     </div>
-                  ) : (
-                    <>
-                      <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
-                        Next from queue
-                      </p>
-                      {upNext.map((t, i) => {
-                        const abs = index + 1 + i
-                        return (
-                          <QueueRow
-                            key={`${t.id}-${t.queuedAt}`}
-                            item={t}
-                            absIndex={abs}
-                            isFirst={i === 0}
-                            isLast={i === upNext.length - 1}
-                            onPlay={() => playQueueAt(abs)}
-                            onRemove={() => removeFromQueue(abs)}
-                            onMove={(dir) => moveInQueue(abs, abs + dir)}
-                            isDragging={draggingIdx === abs}
-                            isDragTarget={dragOverIdx === abs && draggingIdx !== null && draggingIdx !== abs}
-                            dragProps={{
-                              onDragStart: () => {
-                                dragFromRef.current = abs
-                                setDraggingIdx(abs)
-                              },
-                              onDragOver: (e) => {
-                                e.preventDefault()
-                                e.dataTransfer.dropEffect = 'move'
-                                setDragOverIdx(abs)
-                              },
-                              onDragLeave: () =>
-                                setDragOverIdx((cur) => (cur === abs ? null : cur)),
-                              onDrop: (e) => {
-                                e.preventDefault()
-                                const from = dragFromRef.current
-                                dragFromRef.current = null
-                                setDraggingIdx(null)
-                                setDragOverIdx(null)
-                                if (from !== null && from !== abs) moveInQueue(from, abs)
-                              },
-                              onDragEnd: () => {
-                                dragFromRef.current = null
-                                setDraggingIdx(null)
-                                setDragOverIdx(null)
-                              },
-                            }}
-                          />
-                        )
-                      })}
-                    </>
                   )}
+                  <div className="flex-1 min-h-0 overflow-y-auto dhun-scroll">
+                    {upNext.length === 0 ? (
+                      <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+                        <ListMusic className="h-6 w-6 text-muted-foreground" />
+                        <p className="text-sm text-muted-foreground">
+                          Queue is empty. Play a song, then tap “Start radio” to keep the music going.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+                          Next from queue
+                        </p>
+                        {upNext.map((t, i) => {
+                          const abs = index + 1 + i
+                          return (
+                            <QueueRow
+                              key={`${t.id}-${t.queuedAt}`}
+                              item={t}
+                              absIndex={abs}
+                              isFirst={i === 0}
+                              isLast={i === upNext.length - 1}
+                              onPlay={() => playQueueAt(abs)}
+                              onRemove={() => removeFromQueue(abs)}
+                              onMove={(dir) => moveInQueue(abs, abs + dir)}
+                              isDragging={draggingIdx === abs}
+                              isDragTarget={dragOverIdx === abs && draggingIdx !== null && draggingIdx !== abs}
+                              dragProps={{
+                                onDragStart: () => {
+                                  dragFromRef.current = abs
+                                  setDraggingIdx(abs)
+                                },
+                                onDragOver: (e) => {
+                                  e.preventDefault()
+                                  e.dataTransfer.dropEffect = 'move'
+                                  setDragOverIdx(abs)
+                                },
+                                onDragLeave: () =>
+                                  setDragOverIdx((cur) => (cur === abs ? null : cur)),
+                                onDrop: (e) => {
+                                  e.preventDefault()
+                                  const from = dragFromRef.current
+                                  dragFromRef.current = null
+                                  setDraggingIdx(null)
+                                  setDragOverIdx(null)
+                                  if (from !== null && from !== abs) moveInQueue(from, abs)
+                                },
+                                onDragEnd: () => {
+                                  dragFromRef.current = null
+                                  setDraggingIdx(null)
+                                  setDragOverIdx(null)
+                                },
+                              }}
+                            />
+                          )
+                        })}
+                      </>
+                    )}
+                  </div>
                 </div>
               </TabsContent>
             </Tabs>

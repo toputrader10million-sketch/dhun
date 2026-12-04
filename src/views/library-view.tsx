@@ -553,7 +553,9 @@ export function LibraryView() {
                   duration: x.duration,
                 }))}
                 onRemove={() => {
-                  removeFromPlaylist(openPlaylist.id, it.id)
+                  // Q5.20 — pass the item payload so the undo toast can
+                  // re-add the exact track that was removed.
+                  removeFromPlaylist(openPlaylist.id, it.id, item)
                   setOpenPlaylist({
                     ...openPlaylist,
                     items: openPlaylist.items.filter((x) => x.id !== it.id),
